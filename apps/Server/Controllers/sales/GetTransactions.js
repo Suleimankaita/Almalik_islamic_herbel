@@ -78,7 +78,10 @@ export const GetTopSales = asyncHandler(async (req, res) => {
                 totalSold: { $sum: "$Quantity" },
                 totalRevenue: {
                     $sum: {
-                        $multiply: ["$SalePrice", "$Quantity"],
+                        $subtract: [
+                            { $multiply: ["$SalePrice", "$Quantity"] },
+                            { $ifNull: ["$Discount", 0] },
+                        ],
                     },
                 },
                 transactionCount: { $sum: 1 },

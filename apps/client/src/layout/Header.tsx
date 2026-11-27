@@ -40,6 +40,7 @@ export default function Header(): React.JSX.Element {
           '/customers': 'Customers',
           '/suppliers': 'Suppliers',
           '/expenses': 'Expenses',
+          '/expenses/new': 'Add Expense',
           '/reports': 'Reports',
           '/notifications': 'Notifications',
           '/users-and-roles': 'Users & Roles',

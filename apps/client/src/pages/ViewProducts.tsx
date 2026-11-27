@@ -177,7 +177,7 @@ export default function ProductManagementView(): React.JSX.Element {
     if (!id) return;
     try {
       const body = new FormData();
-      if (imgFile) body.append('file', imgFile);
+      if (imgFile) body.append('img', imgFile);
       body.append('ProductName', form.ProductName);
       body.append('Category', form.Category);
       body.append('Supplier', form.Supplier);

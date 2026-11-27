@@ -6,6 +6,7 @@ export interface PrintableSaleItem {
   variant?: string;
   price: number;
   quantity: number;
+  discount?: number;
 }
 
 interface ReceiptOptions {
@@ -93,6 +94,8 @@ interface ReceiptData {
   payment: string;
   cashier: string;
   totalUnits: number;
+  subtotal: number;
+  totalDiscount: number;
   total: number;
 }
 
@@ -284,6 +287,12 @@ const layoutReceipt = (
       formatCurrency(item.price * item.quantity),
       SIZE.body,
     );
+    if (item.discount) {
+      gap(4);
+      row('Discount', `-${formatCurrency(item.discount)}`, SIZE.body);
+      gap(4);
+      row('Item total', formatCurrency(item.price * item.quantity - item.discount), SIZE.body);
+    }
     gap(6);
     rule(1, true);
     gap(6);
@@ -293,7 +302,11 @@ const layoutReceipt = (
   gap(4);
   row('Total items', String(data.totalUnits), SIZE.body);
   gap(4);
-  row('Subtotal', formatCurrency(data.total), SIZE.body);
+  row('Subtotal', formatCurrency(data.subtotal), SIZE.body);
+  if (data.totalDiscount > 0) {
+    gap(4);
+    row('Discount', `-${formatCurrency(data.totalDiscount)}`, SIZE.body);
+  }
   gap(8);
   rule(3);
   gap(6);
@@ -368,8 +381,11 @@ export function printSalesReceipt(
     if (
       !Number.isFinite(item.price) ||
       !Number.isFinite(item.quantity) ||
+      !Number.isFinite(item.discount ?? 0) ||
       item.price < 0 ||
-      item.quantity <= 0
+      item.quantity <= 0 ||
+      (item.discount ?? 0) < 0 ||
+      (item.discount ?? 0) > item.price * item.quantity
     ) {
       return false;
     }
@@ -389,7 +405,9 @@ export function printSalesReceipt(
     payment: options.paymentMethod || 'Cash',
     cashier: options.cashier || 'POS Terminal 1',
     totalUnits: items.reduce((sum, item) => sum + item.quantity, 0),
-    total: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    subtotal: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    totalDiscount: items.reduce((sum, item) => sum + (item.discount ?? 0), 0),
+    total: items.reduce((sum, item) => sum + item.price * item.quantity - (item.discount ?? 0), 0),
   };
 
   renderReceiptBitmap(data)

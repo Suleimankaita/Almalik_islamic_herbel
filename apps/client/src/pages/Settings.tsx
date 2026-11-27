@@ -231,9 +231,7 @@
       const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
       const [showPassword, setShowPassword] = useState(false);
 
-      const { data: settingsData, isLoading: isLoadingSettings, isFetching: isFetchingSettings } = useGetUserSettingsQuery({token},{ 
-      pollingInterval:1000
-      });
+      const { data: settingsData, isLoading: isLoadingSettings } = useGetUserSettingsQuery({ token });
       const [updateSettings, { isLoading: isUpdatingSettings }] = useUpdateUserSettingsMutation();
       const [updateProfileImg, { isLoading: isUpdatingProfileImg }] = useUpadateProfileImgMutation();
       const [changePassword, { isLoading: isChangingPassword }] = useChangeUserPasswordMutation();
@@ -276,8 +274,8 @@
 
       const saveLowStockThreshold = async () => {
       const threshold = Number(lowStockThreshold);
-      if (!Number.isFinite(threshold) || threshold < 0) {
-      showToast('Enter a valid threshold of zero or more');
+      if (!Number.isInteger(threshold) || threshold < 0) {
+      showToast('Enter a whole-number threshold of zero or more');
       return;
       }
 
@@ -621,7 +619,7 @@
       </div>
       <div>
       <h4 className="text-sm font-medium text-gray-900 sm:text-base">Low-stock alert threshold</h4>
-      <p className="text-xs text-gray-500 sm:text-sm">Notify when a product reaches this stock level or lower.</p>
+      <p className="text-xs text-gray-500 sm:text-sm">Notify when a product has this many units or fewer.</p>
       </div>
       </div>
       <div className="flex items-center gap-2 pl-14 sm:pl-4">

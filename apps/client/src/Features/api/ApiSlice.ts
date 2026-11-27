@@ -242,7 +242,8 @@ const baseQueryWithReauth = async (
         "Dashboard",
         "Products",
         "Sales",
-        "Loans"
+        "Loans",
+        "Expenses"
     ],
 
 

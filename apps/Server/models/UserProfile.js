@@ -16,6 +16,7 @@ const UserProfileSchema = new mongoose.Schema(
     LowStockThreshold: {
       type: Number,
       min: 0,
+      validate: Number.isInteger,
       default: 5,
     },
     Theme: {

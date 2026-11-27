@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import { DateRange, Range, RangeKeyDict } from 'react-date-range';
 import { format, startOfDay, endOfDay, isSameDay, differenceInCalendarDays } from 'date-fns';
 import { Calendar as CalendarIcon, ChevronDown, X, RefreshCw } from 'lucide-react';
-import { AlertTriangle, HandCoins } from 'lucide-react';
+import { AlertTriangle, ArrowRight, HandCoins, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 // CSS styles required by react-date-range
@@ -19,7 +19,7 @@ import TopSellingProducts from './components/TopSellingProducts';
 import ExpiringSoon from './components/ExpiringSoon';
 import QuoteBanner from './components/QuoteBanner';
 import { statCards as defaultStatCards, miniStats as defaultMiniStats } from './data';
-import { useGetAllProductsQuery, useGetLoansQuery, useGetTopSalesQuery, useGetTransactionsQuery } from './Features/api/DataSlice';
+import { useGetAllProductsQuery, useGetExpensesQuery, useGetLoansQuery, useGetTopSalesQuery, useGetTransactionsQuery } from './Features/api/DataSlice';
 import { GetToken, GetUserDetails } from './Features/AppSlice';
 
 interface Transaction {
@@ -28,6 +28,7 @@ interface Transaction {
   Quantity?: number;
   SalePrice?: number;
   ActualPrice?: number;
+  Discount?: number;
   Date?: string; // 'yyyy-MM-dd'
   Time?: string;
   createdAt?: string;
@@ -58,10 +59,14 @@ interface DashboardLoan {
 
 const EXPIRY_WINDOW_DAYS = 30;
 
+const formatNaira = (amount: number) =>
+  `₦${amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export default function App() {
   const token = useSelector(GetToken);
   const userDetails = useSelector(GetUserDetails);
   const username = userDetails?.Username || 'User';
+  const canViewExpenses = userDetails?.Role === 'Admin' || userDetails?.Role === 'Manager';
   const Pname = `Assalamu Alaikum, ${username}`;
 
   const [name, setName] = useState('');
@@ -73,6 +78,24 @@ export default function App() {
     pollingInterval: 60000,
     refetchOnFocus: true,
   });
+  const {
+    data: expenseReport,
+    isLoading: isExpenseReportLoading,
+    isError: isExpenseReportError,
+    refetch: refetchExpenseReport,
+  } = useGetExpensesQuery(
+    { page: 1, limit: 1 },
+    {
+      skip: !token || !canViewExpenses,
+      pollingInterval: 60000,
+      refetchOnFocus: true,
+    }
+  );
+  const recordedExpenses = expenseReport?.summary.totalSpent ?? 0;
+  const salesGrossProfit = expenseReport?.salesPerformance.grossProfit ?? 0;
+  const profitAfterExpenses = salesGrossProfit - recordedExpenses;
+  const expensesExceedGrossProfit = recordedExpenses > 0 && recordedExpenses > salesGrossProfit;
+  const expenseGap = recordedExpenses - salesGrossProfit;
   const loans: DashboardLoan[] = loansResponse?.loans ?? [];
   const totalLoaned = loans.reduce((sum, loan) => sum + Number(loan.Amount || 0), 0);
   const outstandingLoans = loans.filter((loan) => !loan.PaidDate);
@@ -225,15 +248,16 @@ export default function App() {
         const quantity = Number(tx?.Quantity ?? 1);
         const salePrice = Number(tx?.SalePrice ?? 0);
         const actualPrice = Number(tx?.ActualPrice ?? 0);
+        const discount = Number(tx?.Discount ?? 0);
 
         // Skip records with bad numeric data instead of letting NaN
         // poison the running total for every transaction after it.
-        if (Number.isNaN(quantity) || Number.isNaN(salePrice) || Number.isNaN(actualPrice)) {
+        if (Number.isNaN(quantity) || Number.isNaN(salePrice) || Number.isNaN(actualPrice) || Number.isNaN(discount)) {
           return acc;
         }
 
-        const revenue = salePrice * quantity;
-        const profit = (salePrice - actualPrice) * quantity;
+        const revenue = Math.max(0, salePrice * quantity - discount);
+        const profit = revenue - actualPrice * quantity;
         const dateKey = tx?.Date || (tx?.createdAt ? tx.createdAt.slice(0, 10) : 'Unknown');
 
         acc.totalSales += revenue;
@@ -585,6 +609,61 @@ export default function App() {
               <MiniStatCard key={stat.id} data={stat} />
             ))}
           </div>
+
+          {canViewExpenses && (
+            <section aria-labelledby="dashboard-expenses-heading" className={`rounded-2xl border bg-white p-5 shadow-sm ${expensesExceedGrossProfit ? 'border-amber-300' : 'border-slate-200'}`}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                    <Wallet size={17} className="text-emerald-800" />
+                    <span id="dashboard-expenses-heading">Expense impact</span>
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">All-time comparison. Your existing sales and profit cards are unchanged.</p>
+                </div>
+                <Link to="/expenses" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-emerald-800 hover:text-emerald-950">
+                  Open expenses <ArrowRight size={15} />
+                </Link>
+              </div>
+
+              {isExpenseReportLoading ? (
+                <p role="status" className="mt-4 text-sm text-slate-500">Loading expense comparison…</p>
+              ) : isExpenseReportError ? (
+                <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm text-red-700">
+                  <span>Expense comparison could not be loaded.</span>
+                  <button type="button" onClick={() => void refetchExpenseReport()} className="font-semibold underline">Try again</button>
+                </div>
+              ) : (
+                <>
+                  <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <div>
+                      <p className="text-xs text-slate-500">Sales revenue</p>
+                      <p className="mt-1 font-bold text-slate-900">{formatNaira(expenseReport?.salesPerformance.totalRevenue ?? 0)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Sales gross profit</p>
+                      <p className="mt-1 font-bold text-emerald-800">{formatNaira(salesGrossProfit)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Recorded expenses</p>
+                      <p className="mt-1 font-bold text-rose-700">{formatNaira(recordedExpenses)}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Profit after expenses</p>
+                      <p className={`mt-1 font-bold ${profitAfterExpenses < 0 ? 'text-red-700' : 'text-slate-900'}`}>{formatNaira(profitAfterExpenses)}</p>
+                    </div>
+                  </div>
+                  {expensesExceedGrossProfit && (
+                    <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                      <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-700" />
+                      <p>
+                        Expenses exceed sales gross profit by <strong>{formatNaira(expenseGap)}</strong>. The shop may need to use its main working balance to cover the difference. This comparison is not a live cash balance.
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
 
           {/* Main Content Grid */}
           <div className="grid grid-cols gap-5 xl:grid-cols-[1.1fr_1.1fr_0.8fr] min-h-96 ">

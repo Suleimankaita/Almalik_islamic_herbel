@@ -101,14 +101,14 @@ export const UpdateUserSettings = asyncHandler(async (req, res) => {
     ) {
       return res.status(400).json({
         success: false,
-        message: "Low-stock threshold must be a valid non-negative number.",
+        message: "Low-stock threshold must be a non-negative whole number.",
       });
     }
     const threshold = Number(LowStockThreshold);
-    if (!Number.isFinite(threshold) || threshold < 0) {
+    if (!Number.isInteger(threshold) || threshold < 0) {
       return res.status(400).json({
         success: false,
-        message: "Low-stock threshold must be a valid non-negative number.",
+        message: "Low-stock threshold must be a non-negative whole number.",
       });
     }
     profile.LowStockThreshold = threshold;

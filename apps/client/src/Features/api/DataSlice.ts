@@ -21,6 +21,67 @@ const AppAdapter = createEntityAdapter({
 // Initial State
 const initialState = AppAdapter.getInitialState();
 
+export interface ExpenseRecord {
+    _id: string;
+    Title: string;
+    Description?: string;
+    Category: string;
+    Amount: number;
+    Date: string;
+    PaymentMethod: string;
+    Reference?: string;
+    CreatedBy?: { Username?: string; FirstName?: string; LastName?: string } | string;
+}
+
+export interface ExpenseQueryArgs {
+    page?: number;
+    limit?: number;
+    startDate?: string;
+    endDate?: string;
+    category?: string;
+    search?: string;
+}
+
+export interface ExpensesResponse {
+    success: boolean;
+    expenses: ExpenseRecord[];
+    page: number;
+    limit: number;
+    totalCount: number;
+    totalPages: number;
+    summary: {
+        totalSpent: number;
+        expenseCount: number;
+        monthSpent: number;
+        monthCount: number;
+        categories: { category: string; total: number; count: number }[];
+        monthlyExpenses: { month: string; total: number; count: number }[];
+    };
+    salesPerformance: {
+          totalRevenue: number;
+          costOfGoodsSold: number;
+          grossProfit: number;
+          saleCount: number;
+    };
+    inventory: {
+        productCount: number;
+        stockUnits: number;
+        lowStockThreshold: number;
+        costValue: number;
+        retailValue: number;
+        potentialProfit: number;
+        lowStockCount: number;
+        outOfStockCount: number;
+        categories: {
+            category: string;
+            productCount: number;
+            stockUnits: number;
+            costValue: number;
+            retailValue: number;
+            potentialProfit: number;
+        }[];
+    };
+}
 
 // API Slice
 const DataSlice = ApiSlice.injectEndpoints({
@@ -260,7 +321,7 @@ const DataSlice = ApiSlice.injectEndpoints({
             ],
         }),
         CreateSale: builder.mutation({
-            query: (body: { items: { id: string; quantity: number }[]; paymentMethod: string }) => ({
+            query: (body: { items: { id: string; quantity: number; discount?: number }[]; paymentMethod: string }) => ({
                 url: `/api/sales`,
                 method: 'POST',
                 body,
@@ -285,7 +346,7 @@ const DataSlice = ApiSlice.injectEndpoints({
                 type: 'product' | 'money';
                 productId?: string;
                 quantity?: number;
-                items?: { id: string; quantity: number }[];
+                items?: { id: string; quantity: number; discount?: number }[];
                 amount?: number;
                 collectedDate: string;
                 dueDate: string;
@@ -306,6 +367,43 @@ const DataSlice = ApiSlice.injectEndpoints({
                 body: { paidDate },
             }),
             invalidatesTags: [{ type: 'Loans' as const, id: 'LIST' }],
+        }),
+        GetExpenses: builder.query<ExpensesResponse, ExpenseQueryArgs>({
+            query: ({ page = 1, limit = 20, startDate, endDate, category, search }) => {
+                const params = new URLSearchParams({
+                    page: String(page),
+                    limit: String(limit),
+                });
+                if (startDate) params.set('startDate', startDate);
+                if (endDate) params.set('endDate', endDate);
+                if (category) params.set('category', category);
+                if (search) params.set('search', search);
+
+                return {
+                    url: `/api/expenses?${params.toString()}`,
+                    method: 'GET',
+                };
+            },
+            providesTags: [{ type: 'Expenses' as const, id: 'LIST' }],
+        }),
+        CreateExpense: builder.mutation<
+            { success: boolean; message: string; expense: ExpenseRecord },
+            {
+                title: string;
+                description?: string;
+                category: string;
+                amount: number;
+                date: string;
+                paymentMethod: string;
+                reference?: string;
+            }
+        >({
+            query: (body) => ({
+                url: '/api/expenses',
+                method: 'POST',
+                body,
+            }),
+            invalidatesTags: [{ type: 'Expenses' as const, id: 'LIST' }],
         }),
         DeleteProduct: builder.mutation({
             query:({token,id}:{token?: string; id:string})=>{
@@ -384,6 +482,8 @@ export const {
     useGetLoansQuery,
     useCreateLoanMutation,
     useUpdateLoanPaymentMutation,
+    useGetExpensesQuery,
+    useCreateExpenseMutation,
     useGetTransactionsQuery,
     useGetTopSalesQuery,
     useGetAllUserQuery,

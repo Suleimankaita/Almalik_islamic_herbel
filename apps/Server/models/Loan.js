@@ -40,6 +40,11 @@ const LoanSchema = new mongoose.Schema(
       min: 0,
       required: true,
     },
+    Discount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
     CollectedDate: {
       type: String,
       required: true,

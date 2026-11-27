@@ -11,6 +11,8 @@ const isValidDate = (value) => {
 
 class InsufficientLoanStockError extends Error {}
 
+const roundCurrency = (amount) => Math.round((amount + Number.EPSILON) * 100) / 100;
+
 export const GetLoans = asyncHandler(async (req, res) => {
   const loans = await Loan.find({ CreatedBy: req.id }).sort({ createdAt: -1 }).lean().exec();
   res.status(200).json({ success: true, loans });
@@ -55,10 +57,17 @@ export const CreateLoan = asyncHandler(async (req, res) => {
     const loanItems = items.map((item) => ({
       id: String(item?.id || ""),
       quantity: Number(item?.quantity),
+      discount: Number(item?.discount ?? 0),
     }));
     const productIds = loanItems.map((item) => item.id);
-    if (loanItems.some((item) => !mongoose.isValidObjectId(item.id) || !Number.isInteger(item.quantity) || item.quantity < 1)) {
-      return res.status(400).json({ success: false, message: "Each loan item needs a product and a positive whole-number quantity." });
+    if (loanItems.some((item) =>
+      !mongoose.isValidObjectId(item.id) ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1 ||
+      !Number.isFinite(item.discount) ||
+      item.discount < 0
+    )) {
+      return res.status(400).json({ success: false, message: "Each loan item needs a product, a positive whole-number quantity, and a valid non-negative discount." });
     }
     if (new Set(productIds).size !== productIds.length) {
       return res.status(400).json({ success: false, message: "Each product may only appear once in a loan." });
@@ -68,6 +77,17 @@ export const CreateLoan = asyncHandler(async (req, res) => {
     const productById = new Map(products.map((product) => [product._id.toString(), product]));
     if (products.length !== productIds.length) {
       return res.status(404).json({ success: false, message: "One or more products were not found." });
+    }
+
+    for (const item of loanItems) {
+      const product = productById.get(item.id);
+      if (product) item.discount = roundCurrency(item.discount);
+      if (product && item.discount > roundCurrency(Number(product.SalePrice || 0) * item.quantity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Discount for ${product.ProductName} cannot exceed the item total.`,
+        });
+      }
     }
 
     const deducted = [];
@@ -94,7 +114,8 @@ export const CreateLoan = asyncHandler(async (req, res) => {
           Product: product._id,
           ItemName: product.ProductName,
           Quantity: item.quantity,
-          Amount: Number(product.SalePrice || 0) * item.quantity,
+          Discount: item.discount,
+          Amount: Math.max(0, roundCurrency(Number(product.SalePrice || 0) * item.quantity) - item.discount),
         });
       }
 

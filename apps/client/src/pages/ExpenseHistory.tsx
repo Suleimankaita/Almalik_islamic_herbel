@@ -1,368 +1,553 @@
-import React, { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
-  Wallet,
-  ShoppingBag,
-  ShoppingCart,
-  TrendingUp,
-  ArrowDown,
-  ChevronDown,
-  Calendar,
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Boxes,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
   Download,
-  MoreVertical,
-  Leaf
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  Wallet,
 } from 'lucide-react';
 import {
-  AreaChart,
   Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell
 } from 'recharts';
+import { Link, useLocation } from 'react-router-dom';
+import { useGetExpensesQuery, type ExpenseRecord } from '../Features/api/DataSlice';
+import { formatCurrency } from '../utils/printSalesReceipt';
 
-// --- Types ---
-interface Transaction {
-  id: string;
-  date: string;
-  orderId: string;
-  productName: string;
-  qty: number;
-  category: string;
-  paymentMethod: string;
-  amount: number;
-  status: string;
-  image: string;
-}
-
-interface SummaryCardProps {
-  title: string;
-  value: string;
-  icon: React.ElementType;
-  subtext: string;
-  badge?: {
-    text: string;
-    isPositive: boolean;
-  };
-  delay?: number;
-}
-
-// --- Mock Data ---
-const areaChartData = [
-  { name: 'Dec 2024', value: 100 },
-  { name: 'Jan 2025', value: 220 },
-  { name: 'Feb 2025', value: 240 },
-  { name: 'Mar 2025', value: 280 },
-  { name: 'Apr 2025', value: 180 },
-  { name: 'May 2025', value: 210 },
+const PAGE_SIZE = 15;
+const categories = [
+  'All',
+  'Inventory purchase',
+  'Rent',
+  'Utilities',
+  'Salaries',
+  'Transport',
+  'Marketing',
+  'Maintenance',
+  'Other',
 ];
+const chartColors = ['#176B50', '#D6A756', '#5B8C6D', '#7793B2', '#B66B5D', '#8A75AA', '#A4A85C', '#9BA3AF'];
 
-const pieChartData = [
-  { name: 'Herbs', value: 642.50, color: '#2C5234', percent: '51%' },
-  { name: 'Supplements', value: 387.25, color: '#6A8E61', percent: '31%' },
-  { name: 'Wellness Products', value: 148.00, color: '#C19A5B', percent: '12%' },
-  { name: 'Others', value: 77.00, color: '#D1D5DB', percent: '6%' },
-];
-
-const transactions: Transaction[] = [
-  {
-    id: '1', date: 'May 28, 2025', orderId: '#ALM12568', productName: 'Ashwagandha Capsules',
-    qty: 1, category: 'Supplements', paymentMethod: 'Visa •••• 4242', amount: 34.99, status: 'Completed',
-    image: 'https://images.unsplash.com/photo-1629851609101-57640fb65f21?w=100&h=100&fit=crop&q=80'
-  },
-  {
-    id: '2', date: 'May 24, 2025', orderId: '#ALM12537', productName: 'Moringa Powder',
-    qty: 1, category: 'Herbs', paymentMethod: 'Mastercard •••• 8888', amount: 22.50, status: 'Completed',
-    image: 'https://images.unsplash.com/photo-1615486511484-92e172054c04?w=100&h=100&fit=crop&q=80'
-  },
-  {
-    id: '3', date: 'May 20, 2025', orderId: '#ALM12506', productName: 'Turmeric & Ginger Capsules',
-    qty: 2, category: 'Supplements', paymentMethod: 'Visa •••• 4242', amount: 49.98, status: 'Completed',
-    image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=100&h=100&fit=crop&q=80'
-  },
-  {
-    id: '4', date: 'May 15, 2025', orderId: '#ALM12476', productName: 'Black Seed Oil',
-    qty: 1, category: 'Wellness Products', paymentMethod: 'PayPal', amount: 18.99, status: 'Completed',
-    image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=100&h=100&fit=crop&q=80'
-  },
-  {
-    id: '5', date: 'May 10, 2025', orderId: '#ALM12435', productName: 'Senna Leaves',
-    qty: 1, category: 'Herbs', paymentMethod: 'Visa •••• 4242', amount: 16.75, status: 'Completed',
-    image: 'https://images.unsplash.com/photo-1596040033229-a9821ebd058d?w=100&h=100&fit=crop&q=80'
-  }
-];
-
-// --- Sub-Components ---
-
-const SummaryCard: React.FC<SummaryCardProps> = ({ title, value, icon: Icon, subtext, badge, delay = 0 }) => (
-  <div 
-    className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm transition-all duration-300 hover:shadow-md animate-fade-in-up opacity-0 fill-mode-forwards"
-    style={{ animationDelay: `${delay}ms` }}
-  >
-    <div className="flex items-center gap-4">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#F3F6F4] text-[#2C5234]">
-        <Icon size={24} strokeWidth={1.5} />
-      </div>
-      <div className="flex flex-1 flex-col">
-        <span className="text-sm font-medium text-gray-500">{title}</span>
-        <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold text-gray-900">{value}</span>
-          {badge && (
-            <span className={`flex items-center text-xs font-medium ${badge.isPositive ? 'text-green-600' : 'text-green-600'}`}>
-              {!badge.isPositive && <ArrowDown size={12} className="mr-0.5" />}
-              {badge.text}
-            </span>
-          )}
-        </div>
-        <span className="text-xs text-gray-400">{subtext}</span>
-      </div>
-    </div>
-  </div>
-);
-
-const CategoryBadge = ({ category }: { category: string }) => {
-  let bg = 'bg-gray-100';
-  let text = 'text-gray-700';
-
-  if (category === 'Supplements' || category === 'Herbs') {
-    bg = 'bg-[#E8F3EB]';
-    text = 'text-[#2C5234]';
-  } else if (category === 'Wellness Products') {
-    bg = 'bg-[#FDF3E1]';
-    text = 'text-[#B87C2B]';
-  }
-
-  return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${bg} ${text}`}>
-      {category}
-    </span>
-  );
+const formatDate = (date: string) => {
+  const parsed = new Date(`${date}T00:00:00`);
+  return Number.isNaN(parsed.getTime())
+    ? date
+    : parsed.toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-// --- Main Page Component ---
+const exportCsv = (expenses: ExpenseRecord[]) => {
+  const rows = [
+    ['Date', 'Title', 'Category', 'Payment method', 'Reference', 'Amount (NGN)', 'Notes'],
+    ...expenses.map((expense) => [
+      expense.Date,
+      expense.Title,
+      expense.Category,
+      expense.PaymentMethod,
+      expense.Reference || '',
+      String(expense.Amount),
+      expense.Description || '',
+    ]),
+  ];
+  const csv = rows
+    .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+  const link = document.createElement('a');
+  const objectUrl = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  link.href = objectUrl;
+  link.download = `almalik-expenses-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+};
 
-export default function ExpenseHistory() {
-  const [mounted, setMounted] = useState(false);
+const StatCard = ({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  accent,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: typeof Wallet;
+  accent: string;
+}) => (
+  <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <div className="flex items-start justify-between gap-3">
+      <div>
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{value}</p>
+        <p className="mt-1 text-xs text-slate-500">{detail}</p>
+      </div>
+      <span className={`rounded-xl p-3 ${accent}`}><Icon size={20} /></span>
+    </div>
+  </article>
+);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+export default function ExpenseHistory(): React.JSX.Element {
+  const location = useLocation();
+  const expenseSaved = Boolean((location.state as { expenseSaved?: boolean } | null)?.expenseSaved);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const { data, isLoading, isFetching, isError, refetch } = useGetExpensesQuery({
+    page,
+    limit: PAGE_SIZE,
+    search: search.trim() || undefined,
+    category: category === 'All' ? undefined : category,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
+  });
 
-  if (!mounted) return null;
+  const monthlyTrend = useMemo(() => {
+    const now = new Date();
+    const values = new Map((data?.summary.monthlyExpenses ?? []).map((item) => [item.month, item.total]));
+    return Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1));
+      const key = month.toISOString().slice(0, 7);
+      return {
+        month: month.toLocaleDateString('en-NG', { month: 'short', timeZone: 'UTC' }),
+        total: values.get(key) ?? 0,
+      };
+    });
+  }, [data?.summary.monthlyExpenses]);
+
+  const expenses = data?.expenses ?? [];
+  const summary = data?.summary;
+  const inventory = data?.inventory;
+  const salesPerformance = data?.salesPerformance;
+  const allTimeExpenses = summary?.totalSpent ?? 0;
+  const grossProfit = salesPerformance?.grossProfit ?? 0;
+  const profitAfterExpenses = grossProfit - allTimeExpenses;
+  const expensesExceedProfit = allTimeExpenses > 0 && allTimeExpenses > grossProfit;
+  const amountOverProfit = allTimeExpenses - grossProfit;
+  const maxCategoryValue = Math.max(1, ...(inventory?.categories ?? []).map((item) => item.costValue));
+  const totalPages = Math.max(1, data?.totalPages ?? 1);
+  const expenseCategories = (summary?.categories ?? []).filter((item) => item.total > 0);
+
+  const updateDate = (field: 'startDate' | 'endDate', value: string) => {
+    if (field === 'startDate') setStartDate(value);
+    else setEndDate(value);
+    setPage(1);
+  };
 
   return (
-    <div className="min-h-screen bg-[#FAF9F6] px-4 py-8 sm:px-6 lg:px-8 font-sans">
-      
-      {/* CSS Animations */}
-      <style>{`
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(15px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up {
-          animation: fadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        .fill-mode-forwards {
-          animation-fill-mode: forwards;
-        }
-        .recharts-tooltip-cursor { fill: rgba(44, 82, 52, 0.05); }
-      `}</style>
-
-      <div className="mx-auto max-w-7xl">
-        
-        {/* Header Section */}
-        <div className="relative mb-8 animate-fade-in-up opacity-0 fill-mode-forwards">
-          <div className="relative z-10 w-2/3">
-            <h1 className="text-3xl sm:text-4xl font-serif text-[#1e3a24] tracking-tight">
-              Expense History
-            </h1>
-            <div className="my-3 flex items-center text-[#C19A5B] opacity-60">
-              <div className="h-px w-12 bg-current"></div>
-              <Leaf size={14} className="mx-2" />
-              <div className="h-px w-12 bg-current"></div>
+    <section className="min-h-full bg-slate-50 p-4 text-slate-800 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2 text-emerald-800">
+              <Wallet size={20} />
+              <p className="text-xs font-bold uppercase tracking-[0.16em]">Finance &amp; stock</p>
             </div>
-            <p className="text-sm sm:text-base text-gray-500">Track and manage all your expenses in one place.</p>
+            <h1 className="mt-1 text-3xl font-black tracking-tight text-slate-900">Expenses &amp; inventory</h1>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+              Track recorded business expenses and see the live value, retail potential, and stock health of your inventory.
+            </p>
           </div>
-          
-          {/* Botanical Image Decoration (Right aligned) */}
-          <div className="absolute right-0 top-0 h-32 w-64 md:h-40 md:w-80 pointer-events-none overflow-hidden mask-image-gradient">
-             <div className="absolute inset-0 bg-gradient-to-l from-transparent to-[#FAF9F6] z-10" />
-             <img 
-               src="https://images.unsplash.com/photo-1550505096-7bbdeecb3e4f?q=80&w=800&auto=format&fit=crop" 
-               alt="Botanical decoration" 
-               className="w-full h-full object-cover object-left-top opacity-60 mix-blend-multiply"
-             />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+            >
+              <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} /> Refresh
+            </button>
+            <Link to="/expenses/new" className="inline-flex items-center gap-2 rounded-lg bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-900">
+              <Plus size={17} /> Add expense
+            </Link>
           </div>
-        </div>
+        </header>
 
-        {/* Summary Cards */}
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <SummaryCard title="Total Spent" value="$1,254.75" subtext="All time" icon={Wallet} delay={100} />
-          <SummaryCard title="This Month" value="$246.30" subtext="vs last month" icon={ShoppingBag} badge={{ text: '12.5%', isPositive: false }} delay={150} />
-          <SummaryCard title="Total Orders" value="14" subtext="All time" icon={ShoppingCart} delay={200} />
-          <SummaryCard title="Average Order Value" value="$89.62" subtext="All time" icon={TrendingUp} delay={250} />
-        </div>
-
-        {/* Charts Section */}
-        <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-          
-          {/* Line Chart: Spending Overview */}
-          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm lg:col-span-2 animate-fade-in-up opacity-0 fill-mode-forwards" style={{ animationDelay: '300ms' }}>
-            <div className="mb-6 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">Spending Overview</h2>
-              <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors">
-                Last 6 Months <ChevronDown size={16} />
-              </button>
-            </div>
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={areaChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2C5234" stopOpacity={0.15} />
-                      <stop offset="95%" stopColor="#2C5234" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6B7280' }} dy={10} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#6B7280' }} tickFormatter={(value) => `$${value}`} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)' }}
-                    itemStyle={{ color: '#111827', fontWeight: 600 }}
-                    formatter={(value: unknown) => {
-                      const numericValue = typeof value === 'number' ? value : Number(value ?? 0);
-                      return [`$${numericValue.toFixed(2)}`, ''];
-                    }}
-                  />
-                  <Area type="monotone" dataKey="value" stroke="#2C5234" strokeWidth={2} fillOpacity={1} fill="url(#colorValue)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
+        {expenseSaved && (
+          <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+            Expense recorded successfully.
           </div>
+        )}
 
-          {/* Donut Chart: Top Categories */}
-          <div className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm animate-fade-in-up opacity-0 fill-mode-forwards" style={{ animationDelay: '350ms' }}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">Top Categories</h2>
-              <button className="text-sm font-medium text-[#2C5234] hover:underline">View all</button>
-            </div>
-            <div className="relative flex h-48 items-center justify-center">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={pieChartData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={2} dataKey="value" stroke="none">
-                    {pieChartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} />
-                    ))}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
-              {/* Inner Icon for Donut Chart */}
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="rounded-full bg-[#F3F6F4] p-3 text-[#2C5234]">
-                  <Leaf size={24} strokeWidth={1.5} />
-                </div>
-              </div>
-            </div>
-            
-            {/* Custom Legend */}
-            <div className="mt-4 flex flex-col gap-3">
-              {pieChartData.map((item, index) => (
-                <div key={index} className="flex items-center justify-between text-sm">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                    <span className="font-medium text-gray-900">{item.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-gray-500">${item.value.toFixed(2)}</span>
-                    <span className="text-xs text-gray-400">({item.percent})</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+        {isLoading ? (
+          <div role="status" className="flex min-h-64 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-sm text-slate-500">
+            <Loader2 size={19} className="animate-spin" /> Loading expense and inventory report…
           </div>
-        </div>
-
-        {/* Filters and Table Section */}
-        <div className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6 shadow-sm animate-fade-in-up opacity-0 fill-mode-forwards" style={{ animationDelay: '400ms' }}>
-          
-          {/* Toolbar */}
-          <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap items-center gap-3">
-              <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                <Calendar size={16} className="text-gray-400" />
-                May 1, 2024 – May 31, 2025
-                <ChevronDown size={16} className="text-gray-400 ml-1" />
-              </button>
-              <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                All Categories
-                <ChevronDown size={16} className="text-gray-400 ml-1" />
-              </button>
-              <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-                All Payment Methods
-                <ChevronDown size={16} className="text-gray-400 ml-1" />
-              </button>
-            </div>
-            <button className="flex items-center gap-2 rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
-              <Download size={16} />
-              Export
+        ) : isError ? (
+          <div role="alert" className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-red-200 bg-white p-6 text-center">
+            <AlertTriangle size={25} className="text-red-600" />
+            <p className="font-semibold text-slate-800">Expense and inventory data could not be loaded.</p>
+            <p className="text-sm text-slate-500">Check your connection or access permissions, then try again.</p>
+            <button type="button" onClick={() => void refetch()} className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">
+              Try again
             </button>
           </div>
+        ) : data ? (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                label="Current stock cost"
+                value={formatCurrency(inventory?.costValue ?? 0)}
+                detail={`${inventory?.stockUnits ?? 0} units across ${inventory?.productCount ?? 0} products`}
+                icon={Boxes}
+                accent="bg-emerald-50 text-emerald-800"
+              />
+              <StatCard
+                label="Potential retail value"
+                value={formatCurrency(inventory?.retailValue ?? 0)}
+                detail="Current stock at listed sale prices"
+                icon={ArrowUpRight}
+                accent="bg-blue-50 text-blue-700"
+              />
+              <StatCard
+                label="Potential gross margin"
+                value={formatCurrency(inventory?.potentialProfit ?? 0)}
+                detail="Retail value less current stock cost"
+                icon={CircleDollarSign}
+                accent="bg-amber-50 text-amber-700"
+              />
+              <StatCard
+                label="Expenses this month"
+                value={formatCurrency(summary?.monthSpent ?? 0)}
+                detail={`${summary?.monthCount ?? 0} recorded expense${summary?.monthCount === 1 ? '' : 's'} this month`}
+                icon={Wallet}
+                accent="bg-rose-50 text-rose-700"
+              />
+            </div>
 
-          {/* Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-sm text-gray-600">
-              <thead className="border-b border-gray-100 text-xs font-medium uppercase text-gray-400">
-                <tr>
-                  <th className="pb-4 font-semibold">Date</th>
-                  <th className="pb-4 font-semibold">Order ID</th>
-                  <th className="pb-4 font-semibold">Description</th>
-                  <th className="pb-4 font-semibold">Category</th>
-                  <th className="pb-4 font-semibold">Payment Method</th>
-                  <th className="pb-4 font-semibold">Amount</th>
-                  <th className="pb-4 font-semibold">Status</th>
-                  <th className="pb-4"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {transactions.map((tx) => (
-                  <tr key={tx.id} className="group hover:bg-gray-50/50 transition-colors">
-                    <td className="py-4 whitespace-nowrap">{tx.date}</td>
-                    <td className="py-4 text-gray-900 whitespace-nowrap">{tx.orderId}</td>
-                    <td className="py-4">
-                      <div className="flex items-center gap-3">
-                        <img src={tx.image} alt={tx.productName} className="h-10 w-10 rounded-lg object-cover bg-gray-100 border border-gray-200/60" />
-                        <div>
-                          <p className="font-medium text-gray-900">{tx.productName}</p>
-                          <p className="text-xs text-gray-500">Qty: {tx.qty}</p>
+            <section aria-labelledby="profitability-heading" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+              <div>
+                <h2 id="profitability-heading" className="font-bold text-slate-900">Sales revenue &amp; expense impact</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  All-time sales performance compared with recorded expenses. This report does not change sales totals or the dashboard’s original profit calculation.
+                </p>
+              </div>
+              {expensesExceedProfit && (
+                <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+                  <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-700" />
+                  <div>
+                    <p className="font-bold">Recorded expenses exceed sales gross profit by {formatCurrency(amountOverProfit)}.</p>
+                    <p className="mt-1 text-sm leading-5 text-amber-900">
+                      The shop may need to use its main working balance to cover this gap. This is an estimate from recorded sales and expenses, not a live cash or bank balance.
+                    </p>
+                  </div>
+                </div>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <StatCard
+                  label="Sales revenue"
+                  value={formatCurrency(salesPerformance?.totalRevenue ?? 0)}
+                  detail={`${salesPerformance?.saleCount ?? 0} recorded sale items · all time`}
+                  icon={ArrowUpRight}
+                  accent="bg-blue-50 text-blue-700"
+                />
+                <StatCard
+                  label="Gross profit from sales"
+                  value={formatCurrency(grossProfit)}
+                  detail={`After product cost of ${formatCurrency(salesPerformance?.costOfGoodsSold ?? 0)}`}
+                  icon={CircleDollarSign}
+                  accent="bg-emerald-50 text-emerald-800"
+                />
+                <StatCard
+                  label="Recorded expenses"
+                  value={formatCurrency(allTimeExpenses)}
+                  detail={`${summary?.expenseCount ?? 0} expense records · all time`}
+                  icon={Wallet}
+                  accent="bg-rose-50 text-rose-700"
+                />
+                <StatCard
+                  label="Profit after expenses"
+                  value={formatCurrency(profitAfterExpenses)}
+                  detail="Sales gross profit less recorded expenses"
+                  icon={profitAfterExpenses < 0 ? ArrowDownRight : ArrowUpRight}
+                  accent={profitAfterExpenses < 0 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}
+                />
+              </div>
+            </section>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-sm">
+              <span className="font-semibold text-slate-700">Stock health</span>
+              <span className="inline-flex items-center gap-1.5 text-amber-800">
+                <AlertTriangle size={15} /> {inventory?.lowStockCount ?? 0} low stock (≤ {inventory?.lowStockThreshold ?? 5})
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-red-700">
+                <ArrowDownRight size={15} /> {inventory?.outOfStockCount ?? 0} out of stock
+              </span>
+              <span className="ml-auto text-xs text-slate-400">Inventory values use current quantity × unit cost/sale price.</span>
+            </div>
+
+            <div className="grid gap-5 xl:grid-cols-5">
+              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-3">
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-bold text-slate-900">Expense trend</h2>
+                    <p className="mt-1 text-xs text-slate-500">Recorded expenses for the last six months</p>
+                  </div>
+                  <span className="rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800">
+                    All time {formatCurrency(summary?.totalSpent ?? 0)}
+                  </span>
+                </div>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={monthlyTrend} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="expenseFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#176B50" stopOpacity={0.2} />
+                          <stop offset="100%" stopColor="#176B50" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid vertical={false} stroke="#E8EDF0" strokeDasharray="4 4" />
+                      <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748B' }} />
+                      <YAxis axisLine={false} tickLine={false} width={66} tick={{ fontSize: 11, fill: '#64748B' }} tickFormatter={(value: number) => value >= 1000 ? `₦${(value / 1000).toFixed(0)}k` : `₦${value}`} />
+                      <Tooltip
+                        contentStyle={{ borderRadius: 12, border: '1px solid #E2E8F0', boxShadow: '0 8px 24px rgba(15,23,42,.08)' }}
+                        formatter={(value) => [formatCurrency(Number(value ?? 0)), 'Expenses']}
+                      />
+                      <Area type="monotone" dataKey="total" stroke="#176B50" strokeWidth={2.5} fill="url(#expenseFill)" />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </article>
+
+              <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                <div className="mb-2">
+                  <h2 className="font-bold text-slate-900">Stock cost by category</h2>
+                  <p className="mt-1 text-xs text-slate-500">Current inventory value at purchase cost</p>
+                </div>
+                {(inventory?.categories ?? []).length === 0 ? (
+                  <div className="flex h-56 items-center justify-center text-sm text-slate-400">No inventory to value yet.</div>
+                ) : (
+                  <div className="space-y-4 py-3">
+                    {inventory?.categories.map((item, index) => (
+                      <div key={item.category}>
+                        <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+                          <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-700">
+                            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                            <span className="truncate">{item.category}</span>
+                          </span>
+                          <span className="shrink-0 text-slate-600">{formatCurrency(item.costValue)}</span>
                         </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${Math.min(100, (item.costValue / maxCategoryValue) * 100)}%`,
+                              backgroundColor: chartColors[index % chartColors.length],
+                            }}
+                          />
+                        </div>
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {item.stockUnits} units · potential margin {formatCurrency(item.potentialProfit)}
+                        </p>
                       </div>
-                    </td>
-                    <td className="py-4 whitespace-nowrap">
-                      <CategoryBadge category={tx.category} />
-                    </td>
-                    <td className="py-4 whitespace-nowrap">{tx.paymentMethod}</td>
-                    <td className="py-4 font-semibold text-gray-900 whitespace-nowrap">${tx.amount.toFixed(2)}</td>
-                    <td className="py-4 whitespace-nowrap">
-                      <span className="inline-flex items-center rounded-full bg-[#E8F3EB] px-2.5 py-1 text-xs font-medium text-[#2C5234]">
-                        {tx.status}
-                      </span>
-                    </td>
-                    <td className="py-4 text-right">
-                      <button className="text-gray-400 hover:text-gray-600 transition-colors">
-                        <MoreVertical size={18} />
+                    ))}
+                  </div>
+                )}
+              </article>
+            </div>
+
+            <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <div>
+                  <h2 className="font-bold text-slate-900">Expense ledger</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {data.totalCount} record{data.totalCount === 1 ? '' : 's'} · {summary?.expenseCount ?? 0} total recorded
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => exportCsv(expenses)}
+                  disabled={!expenses.length}
+                  className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+                >
+                  <Download size={15} /> Export this page
+                </button>
+              </div>
+
+              <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-4 sm:grid-cols-2 xl:grid-cols-4">
+                <label className="relative sm:col-span-2 xl:col-span-1">
+                  <span className="sr-only">Search expenses</span>
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Search title, note, reference"
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                  />
+                </label>
+                <label>
+                  <span className="sr-only">Filter by category</span>
+                  <select
+                    value={category}
+                    onChange={(event) => {
+                      setCategory(event.target.value);
+                      setPage(1);
+                    }}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                  >
+                    {categories.map((item) => <option key={item}>{item}</option>)}
+                  </select>
+                </label>
+                <label className="relative">
+                  <span className="sr-only">Start date</span>
+                  <CalendarDays size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="date"
+                    value={startDate}
+                    max={endDate || undefined}
+                    onChange={(event) => updateDate('startDate', event.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-2 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                  />
+                </label>
+                <label className="relative">
+                  <span className="sr-only">End date</span>
+                  <CalendarDays size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(event) => updateDate('endDate', event.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-2 text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+                  />
+                </label>
+              </div>
+
+              {isFetching && !isLoading && <div role="status" className="border-b border-slate-100 px-5 py-2 text-xs text-slate-400">Updating results…</div>}
+
+              {expenses.length === 0 ? (
+                <div className="flex min-h-56 flex-col items-center justify-center gap-2 p-6 text-center">
+                  <Wallet size={30} className="text-slate-300" />
+                  <p className="font-semibold text-slate-700">No expenses found</p>
+                  <p className="text-sm text-slate-500">Adjust your filters or add your first expense.</p>
+                  <Link to="/expenses/new" className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">
+                    <Plus size={15} /> Add expense
+                  </Link>
+                </div>
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[780px] text-left text-sm">
+                      <thead className="bg-white text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                          <th className="px-5 py-3 font-semibold">Date</th>
+                          <th className="px-5 py-3 font-semibold">Expense</th>
+                          <th className="px-5 py-3 font-semibold">Category</th>
+                          <th className="px-5 py-3 font-semibold">Payment</th>
+                          <th className="px-5 py-3 font-semibold">Reference</th>
+                          <th className="px-5 py-3 text-right font-semibold">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {expenses.map((expense) => (
+                          <tr key={expense._id} className="hover:bg-slate-50">
+                            <td className="whitespace-nowrap px-5 py-4 text-slate-600">{formatDate(expense.Date)}</td>
+                            <td className="max-w-[280px] px-5 py-4">
+                              <p className="truncate font-semibold text-slate-800">{expense.Title}</p>
+                              {expense.Description && <p className="mt-0.5 truncate text-xs text-slate-400">{expense.Description}</p>}
+                            </td>
+                            <td className="whitespace-nowrap px-5 py-4">
+                              <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">{expense.Category}</span>
+                            </td>
+                            <td className="whitespace-nowrap px-5 py-4 text-slate-600">{expense.PaymentMethod}</td>
+                            <td className="whitespace-nowrap px-5 py-4 text-slate-500">{expense.Reference || '—'}</td>
+                            <td className="whitespace-nowrap px-5 py-4 text-right font-bold text-slate-900">{formatCurrency(expense.Amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <footer className="flex items-center justify-between border-t border-slate-100 px-4 py-3 sm:px-5">
+                    <p className="text-xs text-slate-500">Page {page} of {totalPages}</p>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPage((current) => Math.max(1, current - 1))}
+                        disabled={page <= 1 || isFetching}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <ChevronLeft size={16} /> Previous
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          
-        </div>
+                      <button
+                        type="button"
+                        onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                        disabled={page >= totalPages || isFetching}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next <ChevronRight size={16} />
+                      </button>
+                    </div>
+                  </footer>
+                </>
+              )}
+            </article>
+
+            {expenseCategories.length > 0 && (
+              <div className="grid gap-5 lg:grid-cols-[minmax(220px,0.8fr)_1.2fr]">
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="font-bold text-slate-900">Expense mix</h2>
+                  <p className="mt-1 text-xs text-slate-500">All-time spend by category</p>
+                  <div className="relative mt-2 h-52">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie data={expenseCategories} dataKey="total" nameKey="category" innerRadius={56} outerRadius={82} paddingAngle={3} stroke="none">
+                          {expenseCategories.map((item, index) => (
+                            <Cell key={item.category} fill={chartColors[index % chartColors.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip formatter={(value) => formatCurrency(Number(value ?? 0))} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="text-center">
+                        <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Recorded</p>
+                        <p className="mt-1 text-sm font-bold text-slate-800">{formatCurrency(summary?.totalSpent ?? 0)}</p>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+                <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <h2 className="font-bold text-slate-900">Recorded expense totals</h2>
+                  <p className="mt-1 text-xs text-slate-500">All-time totals. Inventory value is a separate live stock calculation.</p>
+                  <div className="mt-4 divide-y divide-slate-100">
+                    {expenseCategories.map((item, index) => (
+                      <div key={item.category} className="flex items-center justify-between gap-4 py-3 text-sm">
+                        <span className="flex min-w-0 items-center gap-2 font-medium text-slate-700">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: chartColors[index % chartColors.length] }} />
+                          <span className="truncate">{item.category}</span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block font-semibold text-slate-800">{formatCurrency(item.total)}</span>
+                          <span className="text-xs text-slate-400">{item.count} record{item.count === 1 ? '' : 's'}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              </div>
+            )}
+          </>
+        ) : null}
       </div>
-    </div>
+    </section>
   );
 }

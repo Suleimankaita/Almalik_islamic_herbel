@@ -14,6 +14,7 @@ interface SaleRecord {
   Quantity?: number;
   SalePrice?: number;
   ActualPrice?: number;
+  Discount?: number;
   PaymentMethod?: 'cash' | 'card' | 'pos';
   Date?: string;
   Time?: string;
@@ -68,6 +69,7 @@ export default function SalesHistory(): React.JSX.Element {
         variant: sale.SKU || (sale.Barcode ? String(sale.Barcode) : ''),
         price: Number(sale.SalePrice) || 0,
         quantity: Number(sale.Quantity) || 0,
+        discount: Number(sale.Discount) || 0,
       }],
       {
         receiptNo: `AM-${sale._id.slice(-8).toUpperCase()}`,
@@ -196,6 +198,7 @@ export default function SalesHistory(): React.JSX.Element {
                     {transactions.map((sale) => {
                       const quantity = Number(sale.Quantity) || 0;
                       const unitPrice = Number(sale.SalePrice) || 0;
+                      const discount = Number(sale.Discount) || 0;
                       return (
                         <tr key={sale._id} className="hover:bg-slate-50">
                           <td className="px-5 py-4">
@@ -204,7 +207,10 @@ export default function SalesHistory(): React.JSX.Element {
                           </td>
                           <td className="px-5 py-4 font-medium">{quantity}</td>
                           <td className="px-5 py-4">{formatCurrency(unitPrice)}</td>
-                          <td className="px-5 py-4 font-semibold text-slate-800">{formatCurrency(unitPrice * quantity)}</td>
+                          <td className="px-5 py-4 font-semibold text-slate-800">
+                            {formatCurrency(Math.max(0, unitPrice * quantity - discount))}
+                            {discount > 0 && <span className="mt-1 block text-xs font-medium text-green-700">Discount: −{formatCurrency(discount)}</span>}
+                          </td>
                           <td className="px-5 py-4 text-slate-600">
                             <span>{transactionDate(sale)}</span>
                             {transactionTime(sale) && <span className="block text-xs text-slate-400">{transactionTime(sale)}</span>}

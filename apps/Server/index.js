@@ -21,6 +21,7 @@ import fsp from "fs/promises"
 import Refresh from "./Routes/Refresh.js"
 import Logout from "./Routes/logout.js"
 import Loans from "./Routes/Loans.js";
+import Expenses from "./Routes/Expenses.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
@@ -103,6 +104,8 @@ app.use(AdminRegistration)
  app.use("/api", Sales);
 
  app.use("/api", Loans);
+
+ app.use("/api", Expenses);
  
  app.use("/api", UserSales);
 

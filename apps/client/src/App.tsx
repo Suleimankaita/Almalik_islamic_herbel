@@ -20,6 +20,8 @@ import ProductSearch from './pages/ProductSearch'
 import SalesHistory from './pages/SalesHistory'
 import Loans from './pages/Loans'
 import PaidLoans from './pages/PaidLoans'
+import ExpenseHistory from './pages/ExpenseHistory'
+import AddExpense from './pages/AddExpense'
 const App = (): React.JSX.Element => {
 
 return (
@@ -46,7 +48,8 @@ return (
         <Route path='/notifications' element={<NotificationCenter />} />
         <Route path='/settings' element={<SettingsPage />} />
         <Route path='/reports' element={<ComingSoon title="Reports & analytics" />} />
-        <Route path='/expenses' element={<ComingSoon title="Expense management" />} />
+        <Route path='/expenses' element={<ExpenseHistory />} />
+        <Route path='/expenses/new' element={<AddExpense />} />
         <Route path='/users-and-roles' element={<UsersRoles />} />
         <Route path='/suppliers' element={<ComingSoon title="Suppliers" />} />
         <Route path='/purchase' element={<ComingSoon title="Purchase orders" />} />

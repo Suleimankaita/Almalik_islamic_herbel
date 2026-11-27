@@ -4,6 +4,8 @@ import asyncHandler from "express-async-handler";
 import Product from "../../models/Product.js";
 import UserActivity from "../../models/UserActivity.js";
 
+const roundCurrency = (amount) => Math.round((amount + Number.EPSILON) * 100) / 100;
+
 const Sale = asyncHandler(async (req, res) => {
   const userId = req.id;
   const items = req.body?.items;
@@ -21,11 +23,18 @@ const Sale = asyncHandler(async (req, res) => {
   const saleItems = items.map((item) => ({
     id: String(item?.id || ""),
     quantity: Number(item?.quantity ?? item?.Quantity),
+    discount: Number(item?.discount ?? 0),
   }));
   const productIds = saleItems.map((item) => item.id);
 
-  if (saleItems.some((item) => !item.id || !Number.isInteger(item.quantity) || item.quantity <= 0)) {
-    return res.status(400).json({ message: "Each sale item needs a product ID and a positive whole-number quantity." });
+  if (saleItems.some((item) =>
+    !item.id ||
+    !Number.isInteger(item.quantity) ||
+    item.quantity <= 0 ||
+    !Number.isFinite(item.discount) ||
+    item.discount < 0
+  )) {
+    return res.status(400).json({ message: "Each sale item needs a product ID, a positive whole-number quantity, and a valid non-negative discount." });
   }
 
   if (new Set(productIds).size !== productIds.length) {
@@ -55,6 +64,14 @@ const Sale = asyncHandler(async (req, res) => {
         message: `${product.ProductName} has only ${product.Quantity} item(s) remaining.`,
       });
     }
+
+    const gross = roundCurrency(product.SalePrice * item.quantity);
+    item.discount = roundCurrency(item.discount);
+    if (item.discount > gross) {
+      return res.status(400).json({
+        message: `Discount for ${product.ProductName} cannot exceed the item total.`,
+      });
+    }
   }
 
   let total = 0;
@@ -71,6 +88,7 @@ const Sale = asyncHandler(async (req, res) => {
       User: userFound._id,
       SalePrice: product.SalePrice,
       ActualPrice: product.ActualPrice,
+      Discount: item.discount,
       Quantity: item.quantity,
       PaymentMethod: requestedPaymentMethod,
     });
@@ -80,7 +98,7 @@ const Sale = asyncHandler(async (req, res) => {
 
     userFound.UserProfile.Sales.push(sale._id);
     sales.push(sale);
-    total += product.SalePrice * item.quantity;
+    total += roundCurrency(product.SalePrice * item.quantity) - item.discount;
   }
 
   const activity = await UserActivity.create({
