@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Search, Filter, Eye, Edit, Copy, QrCode, Barcode,
   ArrowRightLeft, SlidersHorizontal, History, Trash2, Archive,
   AlertCircle, TrendingUp
 } from 'lucide-react';
-import type { productsDatas } from '../types';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { SetRoutes, GetToken, GetUserDetails } from '../Features/AppSlice';
-import { useGetAllProductsQuery, useDeleteProductMutation } from '../Features/api/DataSlice';
+import { useGetAllProductsQuery, useDeleteProductMutation, useDeleteProductsMutation } from '../Features/api/DataSlice';
 import Swal from 'sweetalert2';
 import 'sweetalert2/dist/sweetalert2.min.css';
 
@@ -32,6 +31,22 @@ interface BackendProduct {
   updatedAt?: string;
 }
 
+interface InventoryProduct {
+  id: string;
+  image: string;
+  Category: string;
+  barcode?: number | string;
+  name: string;
+  sku: string;
+  supplier: string;
+  stock: number;
+  price: number;
+  status: string;
+  batch: string;
+  expiry: string;
+  desc: string;
+}
+
 export default function AlMalikInventory() {
   const dispatch = useDispatch();
   const token = useSelector(GetToken);
@@ -40,7 +55,8 @@ export default function AlMalikInventory() {
 
   const [SearchResult, SetSearch] = useState<string>('');
   const [Cate, setcate] = useState<string>('All Categories');
-  const [selectedProduct, setSelectedProduct] = useState<productsDatas | null>(null);
+  const [focusedProduct, setFocusedProduct] = useState<InventoryProduct | null>(null);
+  const [selectedProductIds, setSelectedProductIds] = useState<Set<string>>(new Set());
 
   const { data, isLoading, isError, refetch } = useGetAllProductsQuery(
     { token },
@@ -48,6 +64,7 @@ export default function AlMalikInventory() {
   );
 
   const [deleteProductApi, { isLoading: isDeleting }] = useDeleteProductMutation();
+  const [deleteProductsApi, { isLoading: isDeletingSelected }] = useDeleteProductsMutation();
 
   const productsData = useMemo(() => {
     const rawProducts = Array.isArray(data?.products) ? data.products : [];
@@ -66,7 +83,7 @@ export default function AlMalikInventory() {
       batch: item.Barcode ? String(item.Barcode) : '—',
       expiry: item.ExpiryDate || '—',
       desc: `${item.ProductName || 'Product'} is currently ${Number(item.Quantity ?? 0) > 0 ? 'in stock' : 'out of stock'}.`,
-    })) as productsDatas[];
+    })) as InventoryProduct[];
   }, [data]);
 
   const filteredProducts = useMemo(() => {
@@ -78,17 +95,19 @@ export default function AlMalikInventory() {
     });
   }, [productsData, SearchResult, Cate]);
 
-  React.useEffect(() => {
-    if (filteredProducts.length && !selectedProduct) {
-      setSelectedProduct(filteredProducts[0]);
-    }
-  }, [filteredProducts, selectedProduct]);
+  const allFilteredSelected = filteredProducts.length > 0 &&
+    filteredProducts.every((product) => selectedProductIds.has(product.id));
+  const selectedProduct = focusedProduct ?? filteredProducts[0] ?? null;
 
 
-  useEffect(()=>{
-    console.log(selectedProduct)
-  },[selectedProduct])
-
+  const toggleProductSelection = (id: string) => {
+    setSelectedProductIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleDeleteProduct = async () => {
     if (!selectedProduct?.id) return;
@@ -124,7 +143,12 @@ export default function AlMalikInventory() {
         showConfirmButton: false,
         timer: 1500,
       });
-      setSelectedProduct(null);
+      setFocusedProduct(null);
+      setSelectedProductIds((current) => {
+        const next = new Set(current);
+        next.delete(selectedProduct.id);
+        return next;
+      });
       refetch();
     } catch (error) {
       console.error('Delete failed', error);
@@ -137,6 +161,55 @@ export default function AlMalikInventory() {
     }
   };
 
+  const handleDeleteSelectedProducts = async () => {
+    const ids = Array.from(selectedProductIds);
+    if (!ids.length) return;
+
+    const confirmation = await Swal.fire({
+      title: `Delete ${ids.length} selected product${ids.length === 1 ? '' : 's'}?`,
+      text: 'This action cannot be undone.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Delete selected',
+      confirmButtonColor: '#dc2626',
+      cancelButtonText: 'Cancel',
+    });
+
+    if (!confirmation.isConfirmed) return;
+
+    Swal.fire({
+      title: 'Deleting selected products...',
+      allowOutsideClick: false,
+      didOpen: () => Swal.showLoading(),
+      showConfirmButton: false,
+    });
+
+    try {
+      await deleteProductsApi({ token, ids }).unwrap();
+      Swal.close();
+      setSelectedProductIds(new Set());
+      if (selectedProduct && ids.includes(selectedProduct.id)) {
+        setFocusedProduct(null);
+      }
+      await refetch();
+      Swal.fire({
+        toast: true,
+        position: 'top-end',
+        icon: 'success',
+        title: `${ids.length} product${ids.length === 1 ? '' : 's'} deleted`,
+        showConfirmButton: false,
+        timer: 1800,
+      });
+    } catch (error) {
+      console.error('Bulk product deletion failed', error);
+      Swal.close();
+      Swal.fire({
+        icon: 'error',
+        title: 'Delete failed',
+        text: 'Could not delete the selected products. Please try again.',
+      });
+    }
+  };
 
   
   return (
@@ -149,6 +222,17 @@ export default function AlMalikInventory() {
         <div className="xl:col-span-6 flex flex-col gap-5">
           <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-4">
             <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Products</h1>
+            {role === 'Admin' && (
+              <button
+                type="button"
+                onClick={handleDeleteSelectedProducts}
+                disabled={!selectedProductIds.size || isDeletingSelected}
+                className="flex items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-medium text-red-700 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {isDeletingSelected ? 'Deleting…' : `Delete selected (${selectedProductIds.size})`}
+              </button>
+            )}
           </div>
 
           {/* Search & Filters */}
@@ -201,7 +285,24 @@ export default function AlMalikInventory() {
               <table className="w-full text-sm text-left">
                 <thead className="bg-gray-50/80 text-gray-600 font-semibold border-b border-gray-200">
                   <tr>
-                    <th className="px-4 py-3.5 w-12"><input type="checkbox" className="rounded text-blue-600 cursor-pointer" /></th>
+                    <th className="px-4 py-3.5 w-12">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all filtered products"
+                        checked={allFilteredSelected}
+                        onChange={(event) => {
+                          setSelectedProductIds((current) => {
+                            const next = new Set(current);
+                            filteredProducts.forEach(({ id }) => {
+                              if (event.target.checked) next.add(id);
+                              else next.delete(id);
+                            });
+                            return next;
+                          });
+                        }}
+                        className="rounded text-blue-600 cursor-pointer"
+                      />
+                    </th>
                     <th className="px-4 py-3.5">ID</th>
                     <th className="px-4 py-3.5">Product</th>
                     <th className="px-4 py-3.5">SKU</th>
@@ -215,11 +316,18 @@ export default function AlMalikInventory() {
                   {filteredProducts.map((prod) => (
                     <tr 
                       key={prod.id} 
-                      onClick={() => setSelectedProduct(prod)}
-                      className={`cursor-pointer hover:bg-gray-50 transition-colors ${selectedProduct?.id === prod.id ? 'bg-blue-50/40' : ''}`}
+                      onClick={() => setFocusedProduct(prod)}
+                      className={`cursor-pointer hover:bg-gray-50 transition-colors ${selectedProductIds.has(prod.id) ? 'bg-blue-50/40' : ''}`}
                     >
                       <td className="px-4 py-3.5">
-                        <input type="checkbox" checked={selectedProduct?.id === prod.id} readOnly className="rounded text-blue-600 cursor-pointer" />
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${prod.name}`}
+                          checked={selectedProductIds.has(prod.id)}
+                          onClick={(event) => event.stopPropagation()}
+                          onChange={() => toggleProductSelection(prod.id)}
+                          className="rounded text-blue-600 cursor-pointer"
+                        />
                       </td>
                       <td className="px-4 py-3.5 font-medium text-gray-900">{prod?.id?.substr(0, 8) || '—'}</td>
                       <td className="px-4 py-3.5 flex items-center gap-3">

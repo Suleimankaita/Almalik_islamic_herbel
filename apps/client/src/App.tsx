@@ -22,6 +22,7 @@ import Loans from './pages/Loans'
 import PaidLoans from './pages/PaidLoans'
 import ExpenseHistory from './pages/ExpenseHistory'
 import AddExpense from './pages/AddExpense'
+import Generate_SKU from './utils/Generate_SKU'
 const App = (): React.JSX.Element => {
 
 return (

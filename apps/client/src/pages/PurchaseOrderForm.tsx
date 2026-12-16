@@ -9,15 +9,16 @@ import 'sweetalert2/dist/sweetalert2.min.css';
 import { useCreateProductMutation } from '../Features/api/DataSlice';
 import { useSelector } from 'react-redux';
 import { GetToken } from '../Features/AppSlice';
-
+import Generate_SKU from '../utils/Generate_SKU';
 export default function AddProduct() {
+  const skus=Generate_SKU();
   const [variants, setVariants] = useState([
-    { id: '1', name: '500ml', sku: 'BSO-500', price: '4000', stock: '120' }
+    { id: '1', name: '500ml', sku: skus, price: '4000', stock: '120' }
   ]);
   const token=useSelector(GetToken)
 
   const [productName, setProductName] = useState('');
-  const [sku, setSku] = useState('');
+  const [sku, setSku] = useState(skus);
   const [category, setCategory] = useState('Oils & Extracts');
   const [description, setDescription] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
@@ -115,7 +116,8 @@ export default function AddProduct() {
       });
 
       // Reset form
-      setProductName(''); setSku(''); setCategory('Oils & Extracts');
+      setSku(skus);
+      setProductName('');  setCategory('Oils & Extracts');
       setDescription(''); setSellingPrice(''); setComparePrice('');
       setInitialStock(''); setBrand('Al Barakah Herbal Center'); setTags('');
       setVariants([{ id: '1', name: '500ml', sku: 'BSO-500', price: '4000', stock: '120' }]);
@@ -123,7 +125,7 @@ export default function AddProduct() {
     } catch (err) {
       console.error('Publish error:', err);
       Swal.close();
-      Swal.fire({ icon: 'error', title: 'Action failed', text: 'Could not save product. Please try again.' });
+      Swal.fire({ icon: 'error', title: 'Action failed', text: err?.data?.message || 'An error occurred while processing your request.' });
     }
   };
 
@@ -225,11 +227,12 @@ export default function AddProduct() {
                     <label className="block text-xs font-bold text-gray-700 mb-1.5 uppercase tracking-wider">SKU</label>
                     <div className="relative">
                       <input
+                        readOnly={true}
                         type="text"
                         value={sku}
-                        onChange={(e) => setSku(e.target.value)}
+                        // onChange={(e) => setSku(e.target.value)}
                         placeholder="e.g. BSO-500"
-                        className="w-full bg-gray-50 border border-gray-200 text-sm rounded-xl pl-4 pr-10 py-3 focus:outline-none focus:ring-2 focus:ring-green-500/20 focus:border-green-500 font-mono"
+                        className="w-full bg-gray-50 border border-gray-200 text-sm rounded-xl pl-4 pr-10 py-3 focus:outline-none  font-mono"
                       />
                       <Barcode size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
                     </div>

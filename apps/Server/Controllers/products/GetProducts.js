@@ -452,6 +452,56 @@ export const DeleteProduct = asyncHandler(async (req, res) => {
     });
 });
 
+export const DeleteProducts = asyncHandler(async (req, res) => {
+    const { ids } = req.body ?? {};
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string")) {
+        return res.status(400).json({
+            success: false,
+            message: "Provide at least one product id to delete.",
+        });
+    }
+
+    const uniqueIds = [...new Set(ids)];
+    const invalidIds = uniqueIds.filter((id) => !mongoose.Types.ObjectId.isValid(id));
+    if (invalidIds.length) {
+        return res.status(400).json({
+            success: false,
+            message: "One or more product ids are invalid.",
+            invalidIds,
+        });
+    }
+
+    const products = await Product.find({ _id: { $in: uniqueIds } });
+    const foundIds = new Set(products.map((product) => String(product._id)));
+    const missingIds = uniqueIds.filter((id) => !foundIds.has(id));
+    if (missingIds.length) {
+        return res.status(404).json({
+            success: false,
+            message: "One or more products were not found.",
+            missingIds,
+        });
+    }
+
+    for (const product of products) {
+        if (!product.img) continue;
+
+        const safeFileName = path.basename(product.img);
+        try {
+            await fsp.unlink(path.join(__dirname, "..", "..", "Public", "Img", safeFileName));
+        } catch (error) {
+            if (error?.code !== "ENOENT") throw error;
+        }
+    }
+
+    const deletion = await Product.deleteMany({ _id: { $in: products.map((product) => product._id) } });
+
+    res.status(200).json({
+        success: true,
+        message: `${deletion.deletedCount} product(s) deleted successfully.`,
+        deletedCount: deletion.deletedCount,
+    });
+});
+
 export const SetProductStatus = asyncHandler(async (req, res) => {
     const { id } = req.params;
     const { Status } = req.body;
@@ -484,5 +534,6 @@ export default {
     GetTopSales,
     UpdateProduct,
     DeleteProduct,
+    DeleteProducts,
     SetProductStatus,
 };

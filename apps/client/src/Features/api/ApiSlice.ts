@@ -1,6 +1,9 @@
 import {
     fetchBaseQuery,
-    createApi
+    createApi,
+    type BaseQueryFn,
+    type FetchArgs,
+    type FetchBaseQueryError
 } from "@reduxjs/toolkit/query/react";
 
 import { Mutex } from "async-mutex";
@@ -47,15 +50,12 @@ interface ErrorResponse {
 
 
 // Base Query With Refresh Token
-const baseQueryWithReauth = async (
-    args: string | any,
-    api: any,
-    extraOptions: object
-) => {
-
-
+const baseQueryWithReauth: BaseQueryFn<
+    string | FetchArgs,
+    unknown,
+    FetchBaseQueryError
+> = async (args, api, extraOptions) => {
     await mutex.waitForUnlock();
-
 
     let result = await baseQuery(
         args,
@@ -63,159 +63,62 @@ const baseQueryWithReauth = async (
         extraOptions
     );
 
-
-
-    if(result.error?.status === 401){
-
-
-        if(!mutex.isLocked()){
-
-
+    if (result.error?.status === 401) {
+        if (!mutex.isLocked()) {
             const release = await mutex.acquire();
 
-
             try {
-
-
                 const refreshResult = await baseQuery(
                     {
-                        url: "/Auth/refresh",
+                        url: "/api/auth/refresh",
                         method: "POST"
                     },
                     api,
                     extraOptions
                 );
 
-
-
-                if(refreshResult.data){
-
-
-                    api.dispatch(
-                        setToken(refreshResult.data)
-                    );
-
-
+                if (typeof refreshResult.data === "string") {
+                    api.dispatch(setToken(refreshResult.data));
                     result = await baseQuery(
                         args,
                         api,
                         extraOptions
                     );
-
-
-                }else{
-
-
-                    const errorData =
-                        refreshResult.error as any;
-
-
-                    const message =
-                        (errorData.data as ErrorResponse)?.message;
-
-
-
-                    if(
-                        errorData.status === 401 &&
-                        message === "Refresh token missing"
-                    ){
-
-                        api.dispatch(
-                            setToken(null)
-                        );
-
-
-                        api.dispatch(
-                            SetUserDetails(null)
-                        );
-
-
-                        if(window.location.pathname !== "/login"){
-                            window.location.href="/login";
-                        }
-
+                } else if (
+                    refreshResult.error?.status === 401 ||
+                    refreshResult.error?.status === 403
+                ) {
+                    api.dispatch(setToken(null));
+                    api.dispatch(SetUserDetails(null));
+                    if (window.location.pathname !== "/login") {
+                        window.location.href = "/login";
                     }
-
-                    if (errorData.status === 401 || errorData.status === 403) {
-                        api.dispatch(setToken(null));
-                        api.dispatch(SetUserDetails(null));
-                        if (window.location.pathname !== "/login") {
-                            window.location.href = "/login";
-                        }
-                    }
-
                 }
-
-
-
             } finally {
-
                 release();
-
             }
-
-
-
-        }else{
-
-
+        } else {
             await mutex.waitForUnlock();
-
-
             result = await baseQuery(
                 args,
                 api,
                 extraOptions
             );
-
         }
-
     }
 
+    if (result.error?.status === 403) {
+        const errorData = result.error as FetchBaseQueryError;
+        const message = (errorData.data as ErrorResponse)?.message;
 
-
-    if(result.error?.status === 403){
-
-
-        const errorData =
-            result.error as FetchBaseQueryError;
-
-
-        const message =
-            (errorData.data as ErrorResponse)?.message;
-
-
-
-        if(message === "Invalid refresh token"){
-
-
-            api.dispatch(
-                setToken(null)
-            );
-
-
-            api.dispatch(
-                SetUserDetails(null)
-            );
-
-
-            await baseQuery(
-                {
-                    url:"/Auth/ForceLogout",
-                    method:"POST"
-                },
-                api,
-                extraOptions
-            );
-
-
-            window.location.href="/login";
-
+        if (message === "Invalid refresh token") {
+            api.dispatch(setToken(null));
+            api.dispatch(SetUserDetails(null));
+            if (window.location.pathname !== "/login") {
+                window.location.href = "/login";
+            }
         }
-
     }
-
-
 
     return result;
 };
@@ -258,7 +161,7 @@ const baseQueryWithReauth = async (
 
             query:()=>({
 
-                url:"/Auth/refresh",
+                url:"/api/auth/refresh",
 
                 method:"POST"
 

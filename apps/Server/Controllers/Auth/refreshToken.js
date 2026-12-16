@@ -24,7 +24,7 @@ const RefreshToken=asynchandler(async(req,res)=>{
         },
         process.env.ACCESS_TOKEN_SECRET || "dev-access-token"
     ,{
-        expiresIn:'10m'
+        expiresIn:'30m'
     })
         const refreshtoken=jwt.sign({
             UserInfo:{

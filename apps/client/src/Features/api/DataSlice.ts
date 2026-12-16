@@ -418,6 +418,20 @@ const DataSlice = ApiSlice.injectEndpoints({
             },
             invalidatesTags: [{ type: "Products" as const, id: "LIST" }]
         }),
+        DeleteProducts: builder.mutation({
+            query: ({ token, ids }: { token?: string; ids: string[] }) => {
+                const headers: Record<string, string> = {};
+                if (token) headers.authorization = `Bearer ${token}`;
+
+                return {
+                    url: '/api/Product/bulk',
+                    method: 'DELETE',
+                    body: { ids },
+                    headers: Object.keys(headers).length ? headers : undefined,
+                };
+            },
+            invalidatesTags: [{ type: "Products" as const, id: "LIST" }],
+        }),
         GetTransactions:builder.query({
             query:({token, page = 1, limit = 10, startDate, endDate, productName}:{token?: string; page?: number; limit?: number; startDate?: string; endDate?: string; productName?: string})=>{
                 const params = new URLSearchParams({
@@ -476,6 +490,7 @@ export const {
     useGetProductQuery,
     useUpdateProductMutation,
     useDeleteProductMutation,
+    useDeleteProductsMutation,
     useCreateProductMutation,
     useSetProductStatusMutation,
     useCreateSaleMutation,

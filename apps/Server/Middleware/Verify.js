@@ -21,6 +21,10 @@ const Verify = asynchandler(async (req, res, next) => {
     req.Roles = Role;
     return next();
   } catch (error) {
+    if (error?.name === "TokenExpiredError") {
+      return res.status(401).json({ message: "Access token expired" });
+    }
+
     return res.status(403).json({ message: "Invalid Authorized token" });
   }
 });
