@@ -1,4 +1,5 @@
-import React from 'react'
+import React, { useEffect } from 'react'
+import { useSelector } from 'react-redux'
 import { Routes, Route } from 'react-router-dom'
 import Layout from './layout/Layout'
 import DashboardHome from './m'
@@ -23,9 +24,31 @@ import PaidLoans from './pages/PaidLoans'
 import ExpenseHistory from './pages/ExpenseHistory'
 import AddExpense from './pages/AddExpense'
 import Generate_SKU from './utils/Generate_SKU'
+import { GetThemePreference } from './Features/AppSlice'
+import { applyThemePreference } from './utils/theme'
+
+const ThemeSync = (): null => {
+  const preference = useSelector(GetThemePreference);
+
+  useEffect(() => {
+    const applyTheme = () => applyThemePreference(preference);
+    applyTheme();
+
+    if (preference !== 'system') return;
+
+    const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+    systemTheme.addEventListener('change', applyTheme);
+    return () => systemTheme.removeEventListener('change', applyTheme);
+  }, [preference]);
+
+  return null;
+};
+
 const App = (): React.JSX.Element => {
 
 return (
+  <>
+    <ThemeSync />
     <Routes>
       <Route path='/login' element={<Login />} />
 
@@ -62,6 +85,7 @@ return (
     </Route>
 
     </Routes>
+  </>
   )
 }
 

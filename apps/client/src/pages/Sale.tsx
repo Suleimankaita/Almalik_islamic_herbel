@@ -437,47 +437,70 @@ export default function POS() {
                 </button>
               </div>
             ) : filteredProducts.length > 0 ? (
-              filteredProducts.map(product => (
-                <div 
-                  key={product.id} 
-                  onClick={() => !isProcessing && paymentMethod !== 'repay' && product.stock > 0 && handleAddToCart(product)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      if (!isProcessing && paymentMethod !== 'repay' && product.stock > 0) handleAddToCart(product);
-                    }
-                  }}
-                  role="button"
-                  tabIndex={product.stock > 0 && !isProcessing && paymentMethod !== 'repay' ? 0 : -1}
-                  aria-disabled={product.stock <= 0 || isProcessing || paymentMethod === 'repay'}
-                  className={`relative group flex flex-col rounded-2xl border bg-white  transition-all duration-300 ${product.stock > 0 && !isProcessing && paymentMethod !== 'repay' ? 'cursor-pointer border-gray-200 hover:border-green-300 hover:shadow-xl hover:shadow-gray-200/50 active:scale-[0.98]' : 'cursor-not-allowed border-gray-100 opacity-60'}  overflow-auto`}
-                >
-                  {/* Badge */}
-                  {product.badge && (
-                    <span className={`absolute top-3 left-3 px-2 py-0.5 rounded text-[10px] font-bold tracking-wide z-10 ${product.badge.bgColor} ${product.badge.color}`}>
-                      {product.badge.text}
-                    </span>
-                  )}
-                  {/* Image */}
-                  <div className="h-36 w-full flex items-center justify-center mb-3 bg-gray-50/50 rounded-xl group-hover:bg-green-50/30 transition-colors duration-300 ">
-                    <img src={product.image} alt={product.name} className="h-full w-full object-cover mix-blend-multiply group-hover:scale-110 transition-transform duration-500" />
-                  </div>
-                  {/* Details */}
-                  <div className="flex-1 flex flex-col justify-end px-3 pb-4">
-                    <h3 className="text-sm font-bold text-gray-800 leading-tight mb-1 line-clamp-2">{product.name}</h3>
-                    <p className="mb-2 text-xs font-medium text-gray-400">{product.variant}</p>
-                    <p className={`mb-3 text-[11px] font-semibold ${product.stock > 0 ? 'text-gray-500' : 'text-red-600'}`}>
-                      {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
-                    </p>
-                    <div className="flex items-center justify-between mt-auto">
-                      <p className="text-base font-black text-green-700">{formatCurrency(product.price)}</p>
-                      <span aria-hidden="true" className="w-8 h-8 bg-gray-100 group-hover:bg-green-700 text-gray-500 group-hover:text-white rounded-lg flex items-center justify-center transition-colors shadow-sm">
-                        <Plus size={18} />
+              filteredProducts.map((product) => {
+                const canAddProduct = product.stock > 0 && !isProcessing && paymentMethod !== 'repay';
+                return (
+                  <div
+                    key={product.id}
+                    onClick={() => canAddProduct && handleAddToCart(product)}
+                    onKeyDown={(event) => {
+                      if ((event.key === 'Enter' || event.key === ' ') && canAddProduct) {
+                        event.preventDefault();
+                        handleAddToCart(product);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={canAddProduct ? 0 : -1}
+                    aria-disabled={!canAddProduct}
+                    aria-label={`Add ${product.name} to cart${product.stock > 0 ? `, ${formatCurrency(product.price)}` : ', out of stock'}`}
+                    className={`group relative flex h-full min-h-[17rem] flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:bg-gray-900 dark:focus-visible:ring-offset-gray-950 ${
+                      canAddProduct
+                        ? 'cursor-pointer border-gray-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-lg hover:shadow-gray-300/40 active:scale-[0.99] dark:border-gray-700 dark:hover:border-emerald-700 dark:hover:shadow-black/30'
+                        : 'cursor-not-allowed border-gray-100 opacity-70 dark:border-gray-800'
+                    }`}
+                  >
+                    {product.badge && (
+                      <span className={`absolute left-3 top-3 z-10 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide shadow-sm ${product.badge.bgColor} ${product.badge.color}`}>
+                        {product.badge.text}
                       </span>
+                    )}
+                    <div className="relative flex h-32 shrink-0 items-center justify-center overflow-hidden bg-gray-50 px-3 py-2 transition-colors dark:bg-gray-800 sm:h-36">
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        loading="lazy"
+                        className={`h-full w-full object-contain transition-transform duration-300 ${canAddProduct ? 'group-hover:scale-105' : ''}`}
+                      />
+                    </div>
+                    <div className="flex flex-1 flex-col p-3 sm:p-4">
+                      <h3 title={product.name} className="line-clamp-2 min-h-10 break-words text-sm font-bold leading-5 text-gray-800 dark:text-gray-100">
+                        {product.name}
+                      </h3>
+                      <p title={product.variant} className="mt-1 truncate text-xs font-medium text-gray-500 dark:text-gray-400">
+                        {product.variant}
+                      </p>
+                      <p className={`mt-2 text-xs font-semibold ${product.stock > 0 ? 'text-gray-600 dark:text-gray-400' : 'text-red-600 dark:text-red-400'}`}>
+                        {product.stock > 0 ? `${product.stock} in stock` : 'Out of stock'}
+                      </p>
+                      <div className="mt-auto flex items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+                        <p className="whitespace-nowrap text-sm font-black tabular-nums text-emerald-700 dark:text-emerald-300 sm:text-base">
+                          {formatCurrency(product.price)}
+                        </p>
+                        <span
+                          aria-hidden="true"
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl shadow-sm transition-colors ${
+                            canAddProduct
+                              ? 'bg-gray-100 text-gray-600 group-hover:bg-emerald-700 group-hover:text-white dark:bg-gray-800 dark:text-gray-300'
+                              : 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500'
+                          }`}
+                        >
+                          <Plus size={18} />
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             ) : (
               <div className="col-span-full flex flex-col items-center justify-center h-64 text-gray-400">
                  <Box size={48} className="mb-4 opacity-30" />

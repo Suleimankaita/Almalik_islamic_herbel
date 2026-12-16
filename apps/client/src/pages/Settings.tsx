@@ -6,6 +6,7 @@
       Bell,
       AlertTriangle,
       Globe,
+      Monitor,
       Leaf,
       Camera,
       UploadCloud,
@@ -18,6 +19,8 @@
       Check,
       Eye,
       EyeOff,
+      Sun,
+      Moon,
       } from 'lucide-react';
       import {
       useGetUserSettingsQuery,
@@ -29,9 +32,10 @@
       useLogoutMutation,
       } from '../Features/api/DataSlice';
       import { useDispatch, useSelector } from 'react-redux';
-      import { GetToken, setToken } from '../Features/AppSlice';
+      import { GetThemePreference, GetToken, SetThemePreference, setToken } from '../Features/AppSlice';
       import { useNavigate } from 'react-router-dom';
       import ApiSlice from '../Features/api/ApiSlice';
+      import { applyThemePreference, saveThemePreference, type ThemePreference } from '../utils/theme';
 
       // --- Types & Interfaces ---
 
@@ -224,8 +228,12 @@
       }>({ isOpen: false, title: '', value: '', type: 'text', onSave: async () => {} });
 
       const token=useSelector(GetToken)
+      const themePreference = useSelector(GetThemePreference);
       const dispatch = useDispatch();
       const navigate = useNavigate();
+      const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(() =>
+      window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      );
 
       const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
       const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -240,6 +248,15 @@
       const [logout, { isLoading: isLoggingOut }] = useLogoutMutation();
       useEffect(() => {
       setMounted(true);
+      }, []);
+
+      useEffect(() => {
+      const systemThemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+      const updateSystemTheme = () => setSystemTheme(systemThemeQuery.matches ? 'dark' : 'light');
+
+      updateSystemTheme();
+      systemThemeQuery.addEventListener('change', updateSystemTheme);
+      return () => systemThemeQuery.removeEventListener('change', updateSystemTheme);
       }, []);
 
       useEffect(() => {
@@ -260,6 +277,19 @@
       const showToast = (message: string) => {
       setToast({ message, id: Date.now() });
       setTimeout(() => setToast(null), 3000);
+      };
+
+      const handleAppearanceChange = (preference: ThemePreference) => {
+      applyThemePreference(preference);
+      dispatch(SetThemePreference(preference));
+
+      try {
+      saveThemePreference(preference);
+      showToast(`Appearance set to ${preference.charAt(0).toUpperCase() + preference.slice(1)}`);
+      } catch (error) {
+      console.error('Unable to save theme preference.', error);
+      showToast('Appearance changed for this session, but could not be saved.');
+      }
       };
 
       const saveSettings = async (payload: Record<string, any>, successMessage: string) => {
@@ -644,6 +674,67 @@
       </button>
       </div>
       </form>
+      <div className="mx-4 h-px bg-gray-100 transition-colors" />
+      <div className="mx-4 rounded-2xl border border-gray-200 bg-gray-50/70 p-4 transition-colors dark:border-gray-700 dark:bg-gray-900/70">
+      <div className="mb-4 flex items-start gap-3">
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-emerald-800 shadow-sm dark:bg-gray-800 dark:text-emerald-300">
+      <Monitor size={19} strokeWidth={1.75} />
+      </div>
+      <div>
+      <h4 className="text-sm font-semibold text-gray-900 sm:text-base">Appearance</h4>
+      <p className="mt-0.5 text-xs leading-5 text-gray-500 sm:text-sm dark:text-gray-400">
+      Choose how Almalik looks. System follows your device automatically.
+      </p>
+      </div>
+      </div>
+      <div role="group" aria-label="Appearance options" className="grid grid-cols-3 gap-2 sm:gap-3">
+      {([
+      { preference: 'system', label: 'System', icon: Monitor },
+      { preference: 'light', label: 'Light', icon: Sun },
+      { preference: 'dark', label: 'Dark', icon: Moon },
+      ] as const).map(({ preference, label, icon: Icon }) => {
+      const selected = themePreference === preference;
+      const modeDescription = preference === 'system'
+      ? `${systemTheme === 'dark' ? 'Dark' : 'Light'} now`
+      : `${label} mode`;
+
+      return (
+      <button
+      key={preference}
+      type="button"
+      aria-pressed={selected}
+      onClick={() => handleAppearanceChange(preference)}
+      className={`relative flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border px-2 py-3 text-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 ${
+      selected
+      ? 'border-emerald-600 bg-white shadow-sm ring-2 ring-emerald-600/10 dark:border-emerald-400 dark:bg-gray-800 dark:ring-emerald-400/10'
+      : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:hover:border-gray-500 dark:hover:bg-gray-700'
+      }`}
+      >
+      <span className={`flex h-9 w-9 items-center justify-center rounded-full ${
+      selected
+      ? 'bg-emerald-50 text-emerald-800 dark:bg-gray-700 dark:text-emerald-300'
+      : 'bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-300'
+      }`}>
+      <Icon size={18} strokeWidth={1.8} />
+      </span>
+      <span className="text-sm font-semibold text-gray-800 dark:text-gray-100">{label}</span>
+      <span className="text-[11px] leading-4 text-gray-500 dark:text-gray-400">{modeDescription}</span>
+      {selected && (
+      <span className="absolute right-2 top-2 text-emerald-700 dark:text-emerald-300" aria-hidden="true">
+      <Check size={15} strokeWidth={2.5} />
+      </span>
+      )}
+      </button>
+      );
+      })}
+      </div>
+      <p role="status" aria-live="polite" className="mt-3 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+      <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" aria-hidden="true" />
+      {themePreference === 'system'
+      ? `Following your device — ${systemTheme} mode is active.`
+      : `${themePreference === 'dark' ? 'Dark' : 'Light'} mode is active until you change it.`}
+      </p>
+      </div>
       <div className="mx-4 h-px bg-gray-100 transition-colors" />
       <SettingItem
       icon={Bell}

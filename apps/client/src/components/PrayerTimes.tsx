@@ -252,11 +252,11 @@ export default function PrayerTimesWidget() {
   return (
     <>
       <div className={`${open ? 'block' : 'hidden'} px-4 pb-4`}>
-        <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white shadow-sm">
+        <section className="overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white shadow-sm dark:border-gray-700 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">
           <div className="flex items-start justify-between gap-2 px-4 pt-4">
             <div>
-              <p className="text-[13px] font-bold text-gray-900">Prayer times</p>
-              <div className="mt-1 flex items-center gap-1 text-[11px] text-gray-500">
+              <p className="text-sm font-bold text-gray-900 dark:text-gray-100">Prayer times</p>
+              <div className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
                 <MapPin size={12} />
                 <span>{location.city}, {location.country}</span>
               </div>
@@ -264,7 +264,7 @@ export default function PrayerTimesWidget() {
             <button
               type="button"
               onClick={() => openModal('settings')}
-              className="rounded-lg p-2 text-gray-500 transition hover:bg-white hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="rounded-lg p-2 text-gray-500 transition hover:bg-white hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-emerald-200"
               aria-label="Prayer time settings"
               title="Prayer time settings"
             >
@@ -275,7 +275,7 @@ export default function PrayerTimesWidget() {
           <div className="mx-4 my-3 rounded-xl bg-emerald-800 px-3 py-3 text-white">
             <div className="flex items-center gap-2 text-emerald-100">
               <Clock3 size={14} />
-              <span className="text-[11px] font-medium">
+              <span className="text-xs font-medium">
                 {nextPrayer ? `Next prayer · ${nextPrayer.label}` : 'Next prayer'}
               </span>
             </div>
@@ -285,7 +285,7 @@ export default function PrayerTimesWidget() {
                   ? nextPrayer.date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                   : '--:--'}
               </span>
-              <span className="pb-0.5 text-[11px] text-emerald-100">
+              <span className="pb-0.5 text-xs text-emerald-100">
                 {nextPrayer ? `in ${formatCountdown(nextPrayer.date.getTime() - clock)}` : 'Times unavailable'}
               </span>
             </div>
@@ -293,7 +293,7 @@ export default function PrayerTimesWidget() {
 
           <div className="space-y-1 px-4 pb-1">
             {loading && !schedule ? (
-              <p className="py-2 text-center text-xs text-gray-500">Loading today&apos;s prayer times…</p>
+              <p className="py-3 text-center text-sm text-gray-500 dark:text-gray-300">Loading today&apos;s prayer times…</p>
             ) : error && !schedule ? (
               <div className="py-2 text-center">
                 <p className="text-xs text-red-600">{error}</p>
@@ -309,22 +309,29 @@ export default function PrayerTimesWidget() {
               prayerNames
                 .filter(({ key }) => key !== 'Sunrise')
                 .map(({ key, label }) => (
-                  <div key={key} className="flex items-center justify-between rounded-lg px-2 py-1.5 text-[12px]">
-                    <span className={nextPrayer?.label === label ? 'font-semibold text-emerald-800' : 'text-gray-500'}>
+                  <div
+                    key={key}
+                    className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                      nextPrayer?.label === label
+                        ? 'bg-emerald-50 font-semibold dark:bg-emerald-950/50'
+                        : 'hover:bg-gray-50 dark:hover:bg-gray-800'
+                    }`}
+                  >
+                    <span className={nextPrayer?.label === label ? 'font-semibold text-emerald-800 dark:text-emerald-200' : 'text-gray-500 dark:text-gray-300'}>
                       {label}
                     </span>
-                    <span className="font-semibold tabular-nums text-gray-800">{schedule?.[key] ?? '--:--'}</span>
+                    <span className="font-bold tabular-nums text-gray-800 dark:text-gray-100">{schedule?.[key] ?? '--:--'}</span>
                   </div>
                 ))
             )}
           </div>
 
-          <div className="flex items-center justify-between border-t border-emerald-100 px-4 py-3">
-            <span className="text-[10px] text-gray-400">{timezone || 'Local prayer timetable'}</span>
+          <div className="flex items-center justify-between border-t border-emerald-100 px-4 py-3 dark:border-gray-700">
+            <span className="text-[11px] text-gray-500 dark:text-gray-400">{timezone || 'Local prayer timetable'}</span>
             <button
               type="button"
               onClick={() => openModal('timetable')}
-              className="text-[11px] font-bold text-emerald-700 transition hover:text-emerald-900"
+              className="text-xs font-bold text-emerald-700 transition hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-200"
             >
               Full timetable <span aria-hidden="true">→</span>
             </button>
@@ -343,7 +350,7 @@ export default function PrayerTimesWidget() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="prayer-modal-title"
-            className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl"
+            className="w-full max-w-lg overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-gray-900"
           >
             <div className="relative overflow-hidden bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-700 px-6 pb-6 pt-6 text-white">
               <div className="absolute -right-8 -top-12 h-40 w-40 rounded-full border border-white/10" />
@@ -405,14 +412,18 @@ export default function PrayerTimesWidget() {
                       return (
                         <div
                           key={key}
-                          className={`flex items-center justify-between rounded-xl border px-4 py-3 transition ${active ? 'border-emerald-200 bg-emerald-50' : 'border-gray-100 bg-white'}`}
+                          className={`flex items-center justify-between rounded-xl border px-4 py-3 transition ${
+                            active
+                              ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/50'
+                              : 'border-gray-100 bg-white dark:border-gray-700 dark:bg-gray-800'
+                          }`}
                         >
-                          <span className={`flex items-center gap-3 text-sm font-semibold ${active ? 'text-emerald-900' : 'text-gray-700'}`}>
+                          <span className={`flex items-center gap-3 text-sm font-semibold ${active ? 'text-emerald-900 dark:text-emerald-200' : 'text-gray-700 dark:text-gray-200'}`}>
                             <span className={`h-2 w-2 rounded-full ${active ? 'bg-emerald-600' : 'bg-gray-300'}`} />
                             {label}
-                            {active && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">NEXT</span>}
+                            {active && <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-100">NEXT</span>}
                           </span>
-                          <span className="text-sm font-bold tabular-nums text-gray-900">{schedule[key] ?? '--:--'}</span>
+                          <span className="text-sm font-bold tabular-nums text-gray-900 dark:text-gray-100">{schedule[key] ?? '--:--'}</span>
                         </div>
                       );
                     })}
@@ -429,13 +440,13 @@ export default function PrayerTimesWidget() {
                     </button>
                   </div>
                 )}
-                <div className="mt-5 flex items-center justify-between gap-3 border-t border-gray-100 pt-4">
-                  <p className="text-xs text-gray-500">Times provided by AlAdhan</p>
+                <div className="mt-5 flex items-center justify-between gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
+                  <p className="text-xs text-gray-500 dark:text-gray-400">Times provided by AlAdhan</p>
                   <button
                     type="button"
                     disabled={loading}
                     onClick={refreshPrayerTimes}
-                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300 dark:hover:bg-emerald-950"
                   >
                     <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                     Refresh times
@@ -449,53 +460,53 @@ export default function PrayerTimesWidget() {
                     {saveError}
                   </div>
                 )}
-                <div className="rounded-xl bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-900">
+                <div className="rounded-xl bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100">
                   <div className="mb-1 flex items-center gap-2 font-bold">
                     <Compass size={16} /> Set your prayer location
                   </div>
                   Prayer times are calculated for this city using your selected calculation method.
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block text-sm font-semibold text-gray-700">
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200">
                     City
                     <input
                       value={draftLocation.city}
                       onChange={(event) => setDraftLocation({ ...draftLocation, city: event.target.value })}
                       required
                       autoComplete="address-level2"
-                      className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2.5 font-normal outline-none transition placeholder:text-gray-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                      className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 font-normal text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
                       placeholder="e.g. Kano"
                     />
                   </label>
-                  <label className="block text-sm font-semibold text-gray-700">
+                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200">
                     Country
                     <input
                       value={draftLocation.country}
                       onChange={(event) => setDraftLocation({ ...draftLocation, country: event.target.value })}
                       required
                       autoComplete="country-name"
-                      className="mt-2 w-full rounded-xl border border-gray-200 px-3 py-2.5 font-normal outline-none transition placeholder:text-gray-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                      className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 font-normal text-gray-900 outline-none transition placeholder:text-gray-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
                       placeholder="e.g. Nigeria"
                     />
                   </label>
                 </div>
-                <label className="block text-sm font-semibold text-gray-700">
+                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200">
                   Calculation method
                   <select
                     value={draftLocation.method}
                     onChange={(event) => setDraftLocation({ ...draftLocation, method: Number(event.target.value) })}
-                    className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 font-normal outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
+                    className="mt-2 w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 font-normal text-gray-900 outline-none transition focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
                   >
                     {calculationMethods.map((method) => (
                       <option key={method.id} value={method.id}>{method.name}</option>
                     ))}
                   </select>
                 </label>
-                <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
+                <div className="flex justify-end gap-3 border-t border-gray-100 pt-4 dark:border-gray-700">
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50"
+                    className="rounded-xl border border-gray-200 px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
                   >
                     Cancel
                   </button>
