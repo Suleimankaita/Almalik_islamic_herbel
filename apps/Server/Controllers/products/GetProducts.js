@@ -358,6 +358,15 @@ export const UpdateProduct = asyncHandler(async (req, res) => {
     if (!product) return notFound(res, "Product");
 
     const { ProductName, ActualPrice, SalePrice, Quantity,Category,Supplier } = req.body;
+    
+    const productExist = await Product.findOne({ProductName});
+    
+        if(productExist&&productExist._id.toString()!==id){
+            return res.status(400).json({
+                success: false,
+                message: "Product with this name already exists.",
+            });
+        }
     const img=req.file?.filename;
     if (ProductName !== undefined && ProductName !== null && String(ProductName).trim() !== "") {
         product.ProductName = String(ProductName).trim();

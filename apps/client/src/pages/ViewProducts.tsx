@@ -81,7 +81,7 @@ const EMPTY_PRODUCT: Product = {
 };
 
 const currency = (value: number | undefined | null) =>
-  `$${(Number.isFinite(value) ? (value as number) : 0).toFixed(2)}`;
+  `₦${(Number.isFinite(value) ? (value as number) : 0).toFixed(2)}`;
 
 const userName = (u?: Transaction['User']) =>
   typeof u === 'string' ? u : u?.name ?? 'Unknown';
@@ -477,7 +477,7 @@ export default function ProductManagementView(): React.JSX.Element {
               <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pricing & Stock</h3>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Purchase Price ($)</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Purchase Price (₦)</label>
                   <input
                     type="number"
                     step="0.01"
@@ -488,7 +488,7 @@ export default function ProductManagementView(): React.JSX.Element {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Selling Price ($)</label>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Selling Price (₦)</label>
                   <input
                     type="number"
                     step="0.01"

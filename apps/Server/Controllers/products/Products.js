@@ -16,6 +16,8 @@ export const CreateProduct = asyncHandler(async (req, res) => {
         ActualPrice,
         SalePrice,
         Quantity,
+        SKU,
+        Category
     } = req.body;
     const img = req.file?.filename || "";
 
@@ -24,6 +26,7 @@ export const CreateProduct = asyncHandler(async (req, res) => {
         ActualPrice,
         SalePrice,
         Quantity,
+        Category
 
     });
 
@@ -60,6 +63,8 @@ export const CreateProduct = asyncHandler(async (req, res) => {
         SalePrice: Number(SalePrice),
         Quantity: normalizedQuantity,
         img,
+        Category,
+        SKU,
         Status: req.body.Status || 'Active',
     });
     const threshold = await getStockThreshold(req.id);
@@ -105,7 +110,7 @@ export const GetProduct = asyncHandler(async (req, res) => {
 // Update Product
 export const UpdateProduct = asyncHandler(async (req, res) => {
     const { id } = req.params;
-
+    
     const {
         ProductName,
         ActualPrice,
@@ -115,11 +120,9 @@ export const UpdateProduct = asyncHandler(async (req, res) => {
         Category,
         Status
     } = req.body;
-    console.log(req.body)
     
     const img=req.file?.filename
     const product = await Product.findById(id);
-    console.log(img)
 
     if (!product) {
         return res.status(404).json({
@@ -127,7 +130,14 @@ export const UpdateProduct = asyncHandler(async (req, res) => {
             message: "Product not found.",
         });
     }
-
+    const productExist = await Product.findOne({ProductName});
+    
+    if(productExist&&productExist._id.toString()!==id){
+        return res.status(400).json({
+            success: false,
+            message: "Product with this name already exists.",
+        });
+    }
     product.ProductName = ProductName ?? product.ProductName;
     product.ActualPrice = ActualPrice ?? product.ActualPrice;
     product.SalePrice = SalePrice ?? product.SalePrice;
