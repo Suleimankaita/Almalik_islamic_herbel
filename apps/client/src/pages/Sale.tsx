@@ -41,12 +41,10 @@ interface ApiProduct {
   Category?: string;
 }
 
-type CartItem = Product & {
-  quantity: number;
-  discount: number;
-};
+type CartItem = Product & { quantity: number };
 
 type ManualDiscountMode = 'percentage' | 'amount';
+type FixedDiscountScope = 'single' | 'all';
 
 const roundCurrency = (amount: number) => Math.round((amount + Number.EPSILON) * 100) / 100;
 
@@ -54,15 +52,19 @@ const getCartItemDiscounts = (
   item: CartItem,
   manualMode: ManualDiscountMode,
   automaticRate: number,
+  manualValue: number,
+  fixedScope: FixedDiscountScope,
+  fixedProductId: string,
 ) => {
   const gross = roundCurrency(item.price * item.quantity);
   const automatic = item.quantity > 2
     ? roundCurrency(gross * automaticRate / 100)
     : 0;
-  const manualValue = Math.max(0, item.discount);
+  const isFixedDiscountTarget = fixedScope === 'all' || item.id === fixedProductId;
+  const safeManualValue = Math.max(0, manualValue);
   const requestedManual = manualMode === 'percentage'
-    ? gross * Math.min(100, manualValue) / 100
-    : manualValue;
+    ? gross * Math.min(100, safeManualValue) / 100
+    : isFixedDiscountTarget ? safeManualValue : 0;
   const manual = roundCurrency(Math.min(gross - automatic, requestedManual));
   const total = roundCurrency(automatic + manual);
 
@@ -85,6 +87,9 @@ export default function POS() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [automaticDiscountRate, setAutomaticDiscountRate] = useState('5');
   const [manualDiscountMode, setManualDiscountMode] = useState<ManualDiscountMode>('percentage');
+  const [manualDiscountValue, setManualDiscountValue] = useState('0');
+  const [fixedDiscountScope, setFixedDiscountScope] = useState<FixedDiscountScope>('single');
+  const [fixedDiscountProductId, setFixedDiscountProductId] = useState('');
   const [activeCategory, setActiveCategory] = useState('All Products');
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cash');
@@ -127,7 +132,7 @@ export default function POS() {
         Swal.fire({ icon: 'info', title: 'Out of stock', text: 'This product is currently out of stock.' });
         return prev;
       }
-      return [...prev, { ...product, quantity: 1, discount: 0 }];
+      return [...prev, { ...product, quantity: 1 }];
     });
   };
 
@@ -154,7 +159,11 @@ export default function POS() {
   const clearCart = async () => {
     if (isProcessing) return;
     const res = await Swal.fire({ title: 'Clear cart?', text: 'Remove all items from the cart.', showCancelButton: true, confirmButtonText: 'Clear', icon: 'question' });
-    if (res.isConfirmed) setCart([]);
+    if (res.isConfirmed) {
+      setCart([]);
+      setManualDiscountValue('0');
+      setFixedDiscountProductId('');
+    }
   };
 
   // --- Computed / Derived State ---
@@ -190,9 +199,23 @@ export default function POS() {
   const safeAutomaticRate = Number.isFinite(parsedAutomaticRate)
     ? Math.min(100, Math.max(0, parsedAutomaticRate))
     : 0;
+  const parsedManualDiscountValue = Number(manualDiscountValue);
+  const safeManualDiscountValue = Number.isFinite(parsedManualDiscountValue)
+    ? Math.max(0, parsedManualDiscountValue)
+    : 0;
+  const activeFixedDiscountProductId = cart.some((item) => item.id === fixedDiscountProductId)
+    ? fixedDiscountProductId
+    : cart[0]?.id ?? '';
   const subTotal = cart.reduce((acc, item) => acc + roundCurrency(item.price * item.quantity), 0);
   const totalDiscount = cart.reduce(
-    (acc, item) => acc + getCartItemDiscounts(item, manualDiscountMode, safeAutomaticRate).total,
+    (acc, item) => acc + getCartItemDiscounts(
+      item,
+      manualDiscountMode,
+      safeAutomaticRate,
+      safeManualDiscountValue,
+      fixedDiscountScope,
+      activeFixedDiscountProductId,
+    ).total,
     0,
   );
   const total = roundCurrency(Math.max(0, subTotal - totalDiscount));
@@ -280,7 +303,14 @@ export default function POS() {
       const items = cart.map((item) => ({
         id: item.id,
         quantity: item.quantity,
-        discount: getCartItemDiscounts(item, manualDiscountMode, safeAutomaticRate).total,
+        discount: getCartItemDiscounts(
+          item,
+          manualDiscountMode,
+          safeAutomaticRate,
+          safeManualDiscountValue,
+          fixedDiscountScope,
+          activeFixedDiscountProductId,
+        ).total,
       }));
       const receiptItems = cart.map((item) => ({
         id: item.id,
@@ -288,7 +318,14 @@ export default function POS() {
         variant: item.variant,
         price: item.price,
         quantity: item.quantity,
-        discount: getCartItemDiscounts(item, manualDiscountMode, safeAutomaticRate).total,
+        discount: getCartItemDiscounts(
+          item,
+          manualDiscountMode,
+          safeAutomaticRate,
+          safeManualDiscountValue,
+          fixedDiscountScope,
+          activeFixedDiscountProductId,
+        ).total,
       }));
       if (isLoan) {
         await createLoanApi({
@@ -320,6 +357,8 @@ export default function POS() {
         timerProgressBar: true,
       });
       setCart([]);
+      setManualDiscountValue('0');
+      setFixedDiscountProductId('');
       if (isLoan) {
         setCustomerName('');
         setCustomerPhone('');
@@ -411,7 +450,7 @@ export default function POS() {
                   role="button"
                   tabIndex={product.stock > 0 && !isProcessing && paymentMethod !== 'repay' ? 0 : -1}
                   aria-disabled={product.stock <= 0 || isProcessing || paymentMethod === 'repay'}
-                  className={`relative group flex flex-col rounded-2xl border bg-white p-3 transition-all duration-300 ${product.stock > 0 && !isProcessing && paymentMethod !== 'repay' ? 'cursor-pointer border-gray-200 hover:border-green-300 hover:shadow-xl hover:shadow-gray-200/50 active:scale-[0.98]' : 'cursor-not-allowed border-gray-100 opacity-60'}`}
+                  className={`relative group flex flex-col rounded-2xl border bg-white  transition-all duration-300 ${product.stock > 0 && !isProcessing && paymentMethod !== 'repay' ? 'cursor-pointer border-gray-200 hover:border-green-300 hover:shadow-xl hover:shadow-gray-200/50 active:scale-[0.98]' : 'cursor-not-allowed border-gray-100 opacity-60'}  overflow-auto`}
                 >
                   {/* Badge */}
                   {product.badge && (
@@ -420,11 +459,11 @@ export default function POS() {
                     </span>
                   )}
                   {/* Image */}
-                  <div className="h-36 w-full flex items-center justify-center mb-3 bg-gray-50/50 rounded-xl group-hover:bg-green-50/30 transition-colors duration-300 p-2">
-                    <img src={product.image} alt={product.name} className="h-full w-full object-contain mix-blend-multiply group-hover:scale-110 transition-transform duration-500" />
+                  <div className="h-36 w-full flex items-center justify-center mb-3 bg-gray-50/50 rounded-xl group-hover:bg-green-50/30 transition-colors duration-300 ">
+                    <img src={product.image} alt={product.name} className="h-full w-full object-cover mix-blend-multiply group-hover:scale-110 transition-transform duration-500" />
                   </div>
                   {/* Details */}
-                  <div className="flex-1 flex flex-col justify-end px-1">
+                  <div className="flex-1 flex flex-col justify-end px-3 pb-4">
                     <h3 className="text-sm font-bold text-gray-800 leading-tight mb-1 line-clamp-2">{product.name}</h3>
                     <p className="mb-2 text-xs font-medium text-gray-400">{product.variant}</p>
                     <p className={`mb-3 text-[11px] font-semibold ${product.stock > 0 ? 'text-gray-500' : 'text-red-600'}`}>
@@ -598,9 +637,71 @@ export default function POS() {
                     ))}
                   </div>
                 </div>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <label className="text-[11px] font-semibold text-gray-700">
+                    {manualDiscountMode === 'percentage' ? 'Discount percentage' : 'Fixed discount per product'}
+                    <input
+                      aria-label={manualDiscountMode === 'percentage' ? 'Manual discount percentage' : 'Fixed discount amount'}
+                      type="number"
+                      min="0"
+                      max={manualDiscountMode === 'percentage' ? 100 : undefined}
+                      step={manualDiscountMode === 'percentage' ? '0.1' : '0.01'}
+                      value={manualDiscountValue}
+                      onChange={(event) => setManualDiscountValue(event.target.value)}
+                      disabled={isProcessing}
+                      className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-normal"
+                    />
+                  </label>
+                  {manualDiscountMode === 'amount' ? (
+                    <label className="text-[11px] font-semibold text-gray-700">
+                      Apply fixed discount to
+                      <select
+                        aria-label="Apply fixed discount to"
+                        value={fixedDiscountScope}
+                        onChange={(event) => {
+                          const scope = event.target.value;
+                          if (scope === 'single' || scope === 'all') setFixedDiscountScope(scope);
+                        }}
+                        disabled={isProcessing}
+                        className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-normal"
+                      >
+                        <option value="single">One product</option>
+                        <option value="all">All products</option>
+                      </select>
+                    </label>
+                  ) : (
+                    <p className="self-end pb-1 text-[11px] text-gray-500">Percentage applies to every product.</p>
+                  )}
+                </div>
+                {manualDiscountMode === 'amount' && fixedDiscountScope === 'single' && (
+                  <label className="mt-2 block text-[11px] font-semibold text-gray-700">
+                    Product receiving the discount
+                    <select
+                      aria-label="Product receiving fixed discount"
+                      value={activeFixedDiscountProductId}
+                      onChange={(event) => setFixedDiscountProductId(event.target.value)}
+                      disabled={isProcessing || cart.length === 0}
+                      className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs font-normal"
+                    >
+                      {cart.map((item) => (
+                        <option key={item.id} value={item.id}>{item.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {manualDiscountMode === 'amount' && fixedDiscountScope === 'all' && (
+                  <p className="mt-1 text-[11px] text-gray-500">The fixed amount is applied separately to each product, up to its remaining price.</p>
+                )}
               </div>
               {cart.map((item) => {
-                const discounts = getCartItemDiscounts(item, manualDiscountMode, safeAutomaticRate);
+                const discounts = getCartItemDiscounts(
+                  item,
+                  manualDiscountMode,
+                  safeAutomaticRate,
+                  safeManualDiscountValue,
+                  fixedDiscountScope,
+                  activeFixedDiscountProductId,
+                );
                 return (
                 <div key={item.id} className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm flex gap-3 group relative overflow-hidden">
                   {/* Item Image */}
@@ -628,27 +729,6 @@ export default function POS() {
                         <button type="button" aria-label={`Add one ${item.name}`} onClick={() => updateQuantity(item.id, 1)} disabled={item.quantity >= item.stock || isProcessing} className="w-7 h-7 flex items-center justify-center text-gray-500 hover:bg-white hover:text-green-600 hover:shadow-sm rounded transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"><Plus size={14} /></button>
                       </div>
                     </div>
-                    <label className="mt-2 block text-[11px] font-semibold text-gray-600">
-                      Manual discount ({manualDiscountMode === 'percentage' ? '%' : '₦'})
-                      <input
-                        aria-label={`Manual discount for ${item.name}`}
-                        type="number"
-                        min="0"
-                        max={manualDiscountMode === 'percentage' ? 100 : discounts.gross}
-                        step={manualDiscountMode === 'percentage' ? '0.1' : '0.01'}
-                        value={item.discount || ''}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          setCart((previous) => previous.map((cartItem) =>
-                            cartItem.id === item.id
-                              ? { ...cartItem, discount: Number.isFinite(value) ? Math.max(0, value) : 0 }
-                              : cartItem,
-                          ));
-                        }}
-                        disabled={isProcessing}
-                        className="mt-1 w-full rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-normal"
-                      />
-                    </label>
                     {discounts.automatic > 0 && (
                       <p className="mt-1 text-[11px] font-medium text-green-700">
                         Automatic discount: −{formatCurrency(discounts.automatic)}
