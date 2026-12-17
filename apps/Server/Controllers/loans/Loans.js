@@ -2,6 +2,9 @@ import asyncHandler from "express-async-handler";
 import mongoose from "mongoose";
 import Loan from "../../models/Loan.js";
 import Product from "../../models/Product.js";
+import Sales from "../../models/Sales.js";
+import User from "../../models/User.js";
+import UserProfile from "../../models/UserProfile.js";
 
 const isValidDate = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -209,5 +212,37 @@ export const UpdateLoanPayment = asyncHandler(async (req, res) => {
 
   loan.PaidDate = paidDate;
   await loan.save();
+
+  const user = await User.findById(loan.CreatedBy).select("UserProfile").lean().exec();
+  const repayment = paidDate
+    ? await Sales.findOneAndUpdate(
+      { Loan: loan._id },
+      {
+        $set: {
+          ProductName: "Loan repayment",
+          CustomerName: loan.CustomerName,
+          TransactionType: "loan_repayment",
+          Loan: loan._id,
+          User: loan.CreatedBy,
+          ActualPrice: 0,
+          SalePrice: loan.Amount,
+          Discount: 0,
+          Quantity: 1,
+          PaymentMethod: "cash",
+          Date: paidDate,
+          Time: new Date().toLocaleTimeString(),
+        },
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    ).exec()
+    : await Sales.findOneAndDelete({ Loan: loan._id }).exec();
+
+  if (user?.UserProfile && repayment) {
+    const update = paidDate
+      ? { $addToSet: { Sales: repayment._id } }
+      : { $pull: { Sales: repayment._id } };
+    await UserProfile.updateOne({ _id: user.UserProfile }, update).exec();
+  }
+
   res.status(200).json({ success: true, message: "Payment date updated.", loan });
 });

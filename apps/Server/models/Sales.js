@@ -2,6 +2,18 @@ import mongoose from "mongoose";
 
 const SalesSchema=new mongoose.Schema({
     ProductName:String,
+    CustomerName:String,
+    TransactionType:{
+        type:String,
+        enum:["sale","loan_repayment"],
+        default:"sale"
+    },
+    Loan:{
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"AlmalikLoan",
+        unique:true,
+        sparse:true
+    },
     SKU:String,
     Barcode:Number,
      User:{

@@ -21,38 +21,89 @@ interface Props {
   sales?: SalesPoint[];
   isLoading?: boolean;
   isEmpty?: boolean;
+  includeExpenses?: boolean;
+  canAdjustExpenses?: boolean;
+  onToggleExpenses?: () => void;
+  preferenceSaveError?: boolean;
+  expenseError?: boolean;
 }
 
-export default function SalesOverview({ sales = [], isLoading = false, isEmpty = false }: Props) {
+export default function SalesOverview({
+  sales = [],
+  isLoading = false,
+  isEmpty = false,
+  includeExpenses = false,
+  canAdjustExpenses = false,
+  onToggleExpenses,
+  preferenceSaveError = false,
+  expenseError = false,
+}: Props) {
   const chartData = Array.isArray(sales) && sales.length ? sales : [];
   const total = chartData.reduce((sum: number, p: SalesPoint) => sum + (p?.sales ?? 0), 0);
 
+  if (expenseError) {
+    return (
+      <div className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm dark:border-amber-800 dark:bg-slate-900">
+        <h3 className="text-[15px] font-bold text-gray-900 dark:text-slate-100">Sales Overview</h3>
+        <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          Could not load expenses, so the net Sales Overview is unavailable. Try refreshing the dashboard.
+        </p>
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <Loader/>
       </div>
     );
   }
 
   return (
-    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm max-h-96">
+    <div className="max-h-96 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-[15px] font-bold text-gray-900">Sales Overview</h3>
-        <button className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[12px] font-medium text-gray-600">
-          This Month
-          <ChevronDown size={13} />
-        </button>
+        <h3 className="text-[15px] font-bold text-gray-900 dark:text-slate-100">Sales Overview</h3>
+        {canAdjustExpenses ? (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-medium text-gray-600 dark:text-slate-300">Deduct expenses</span>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Deduct expenses from Sales Overview"
+              aria-checked={includeExpenses}
+              onClick={onToggleExpenses}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900 ${
+                includeExpenses ? 'bg-emerald-700' : 'bg-slate-300 dark:bg-slate-600'
+              }`}
+            >
+              <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                includeExpenses ? 'translate-x-5' : 'translate-x-0.5'
+              }`} />
+            </button>
+          </div>
+        ) : (
+          <button className="flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-[12px] font-medium text-gray-600 dark:border-slate-700 dark:text-slate-300">
+            This Month
+            <ChevronDown size={13} />
+          </button>
+        )}
       </div>
 
       <div className="mb-1 flex items-baseline gap-2">
-        <p className="text-[26px] font-extrabold tracking-tight text-gray-900">
+        <p className="text-[26px] font-extrabold tracking-tight text-gray-900 dark:text-slate-100">
           ₦{total.toLocaleString()}
         </p>
       </div>
       <p className="mb-4 flex items-center gap-1 text-[12px] font-semibold text-emerald-600">
-        Total Sales <span>{isEmpty ? 'No sales for selected range' : 'Live results from your transactions'}</span>
+        {includeExpenses ? 'Net after expenses' : 'Total Sales'}
+        <span>{isEmpty ? 'No sales for selected range' : 'Live results for selected range'}</span>
       </p>
+      {preferenceSaveError && (
+        <p role="status" className="mb-3 text-xs text-amber-700 dark:text-amber-300">
+          This choice is active for this session, but could not be saved on this device.
+        </p>
+      )}
 
       {chartData.length ? (
         <div className="h-55 w-full">

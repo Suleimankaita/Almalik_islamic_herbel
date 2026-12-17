@@ -40,6 +40,7 @@ export interface ExpenseQueryArgs {
     endDate?: string;
     category?: string;
     search?: string;
+    includeDailySummary?: boolean;
 }
 
 export interface ExpensesResponse {
@@ -57,6 +58,7 @@ export interface ExpensesResponse {
         categories: { category: string; total: number; count: number }[];
         monthlyExpenses: { month: string; total: number; count: number }[];
     };
+    dailyExpenses: { date: string; total: number }[];
     salesPerformance: {
           totalRevenue: number;
           costOfGoodsSold: number;
@@ -366,10 +368,13 @@ const DataSlice = ApiSlice.injectEndpoints({
                 method: 'PATCH',
                 body: { paidDate },
             }),
-            invalidatesTags: [{ type: 'Loans' as const, id: 'LIST' }],
+            invalidatesTags: [
+                { type: 'Loans' as const, id: 'LIST' },
+                { type: 'Sales' as const, id: 'LIST' },
+            ],
         }),
         GetExpenses: builder.query<ExpensesResponse, ExpenseQueryArgs>({
-            query: ({ page = 1, limit = 20, startDate, endDate, category, search }) => {
+            query: ({ page = 1, limit = 20, startDate, endDate, category, search, includeDailySummary }) => {
                 const params = new URLSearchParams({
                     page: String(page),
                     limit: String(limit),
@@ -378,6 +383,7 @@ const DataSlice = ApiSlice.injectEndpoints({
                 if (endDate) params.set('endDate', endDate);
                 if (category) params.set('category', category);
                 if (search) params.set('search', search);
+                if (includeDailySummary) params.set('includeDailySummary', 'true');
 
                 return {
                     url: `/api/expenses?${params.toString()}`,

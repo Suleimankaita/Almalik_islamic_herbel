@@ -32,15 +32,23 @@ export default function PaidLoans() {
             <ArrowLeft size={16} /> Back to loans
           </Link>
           <h1 className="text-3xl font-semibold text-gray-900">Paid loans</h1>
-          <p className="mt-1 text-sm text-gray-500">A history of customer loans marked as paid.</p>
+          <p className="mt-1 text-sm text-gray-500">Paid loan repayments are also recorded in sales history and the sales overview.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => void refetch()}
-          className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          <RefreshCw size={16} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/sales-history"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            View sales history
+          </Link>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+          >
+            <RefreshCw size={16} /> Refresh
+          </button>
+        </div>
       </header>
 
       <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-5">

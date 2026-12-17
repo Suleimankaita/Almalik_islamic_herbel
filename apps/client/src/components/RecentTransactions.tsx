@@ -10,6 +10,7 @@ interface TransactionRow {
   time?: string;
   status?: string;
   ProductName?: string;
+  CustomerName?: string;
   SalePrice?: number;
   Discount?: number;
   Quantity?: number;
@@ -28,7 +29,7 @@ export default function RecentTransactions({ transactions = [], isLoading = fals
     ? transactions.map((tx, index) => ({
         id: tx.id || tx._id || `tx-${index}`,
         invoice: tx.invoice || `INV-${String(tx._id || index + 1).slice(-4).toUpperCase()}`,
-        customer: tx.customer || (typeof tx.User === 'object' ? tx.User?.Username : tx.User) || tx.ProductName || 'Customer',
+        customer: tx.customer || tx.CustomerName || (typeof tx.User === 'object' ? tx.User?.Username : tx.User) || tx.ProductName || 'Customer',
         amount: tx.amount || `₦${Math.max(0, Number(tx.SalePrice || 0) * Number(tx.Quantity || 1) - Number(tx.Discount || 0)).toLocaleString()}`,
         time: tx.time || tx.Time || tx.Date || '—',
         status: tx.status || 'Paid',

@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { jwtDecode } from "jwt-decode";
 import { readThemePreference, type ThemePreference } from "../utils/theme";
+import { readIncludeExpensesInSalesOverview } from "../utils/expenseOverview";
 
 interface intialstates{
     Toggle:boolean,
@@ -8,6 +9,7 @@ interface intialstates{
     Token:string,
     UserDetails:DecodedToken | null,
     ThemePreference: ThemePreference,
+    IncludeExpensesInSalesOverview: boolean,
 }
 
 interface DecodedToken {
@@ -29,6 +31,7 @@ const initialState:intialstates={
     Token:'',
     UserDetails:null,
     ThemePreference: readThemePreference(),
+    IncludeExpensesInSalesOverview: readIncludeExpensesInSalesOverview(),
 
 }
 
@@ -44,6 +47,9 @@ const initialState:intialstates={
         },
          SetThemePreference:(state,action:PayloadAction<ThemePreference>)=>{
               state.ThemePreference=action.payload
+         },
+         SetIncludeExpensesInSalesOverview:(state,action:PayloadAction<boolean>)=>{
+              state.IncludeExpensesInSalesOverview=action.payload
          },
         setToken:(state,action)=>{
              const token = action.payload;
@@ -82,10 +88,11 @@ const initialState:intialstates={
  }) 
 
  
- export const{SetToggle,SetRoutes,SetThemePreference,setToken,SetUserDetails}=AppSlice.actions
+ export const{SetToggle,SetRoutes,SetThemePreference,SetIncludeExpensesInSalesOverview,setToken,SetUserDetails}=AppSlice.actions
 
  export const GetToggle=(state:any)=>state.Appslice?.Toggle
  export const GetThemePreference=(state:any):ThemePreference=>state.Appslice?.ThemePreference ?? 'system'
+ export const GetIncludeExpensesInSalesOverview=(state:any):boolean=>state.Appslice?.IncludeExpensesInSalesOverview ?? true
  export const GetToken=(state:any)=>state.Appslice?.Token
  export const GetUserDetails=(state:any)=>state.Appslice?.UserDetails
  export const GetRoutes=(state:any)=>state.Appslice?.Routes

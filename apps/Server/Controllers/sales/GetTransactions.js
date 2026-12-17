@@ -12,19 +12,40 @@ const normalizeDateValue = (value) => {
 const buildDateQuery = (startDate, endDate) => {
     const normalizedStart = normalizeDateValue(startDate);
     const normalizedEnd = normalizeDateValue(endDate);
+    const saleDate = {};
     const createdAt = {};
 
     if (normalizedStart) {
+        saleDate.$gte = normalizedStart;
         createdAt.$gte = new Date(`${normalizedStart}T00:00:00.000Z`);
     }
 
     if (normalizedEnd) {
+        saleDate.$lte = normalizedEnd;
         const dayAfterEnd = new Date(`${normalizedEnd}T00:00:00.000Z`);
         dayAfterEnd.setUTCDate(dayAfterEnd.getUTCDate() + 1);
         createdAt.$lt = dayAfterEnd;
     }
 
-    return Object.keys(createdAt).length ? { createdAt } : {};
+    if (!Object.keys(saleDate).length) return {};
+
+    return {
+        $or: [
+            { Date: saleDate },
+            {
+                $and: [
+                    {
+                        $or: [
+                            { Date: { $exists: false } },
+                            { Date: null },
+                            { Date: "" },
+                        ],
+                    },
+                    { createdAt },
+                ],
+            },
+        ],
+    };
 };
 
 const escapeRegExp = (value) =>
@@ -34,19 +55,29 @@ export const GetTransactions = asyncHandler(async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
     const skip = (page - 1) * limit;
-    const query = buildDateQuery(req.query.startDate, req.query.endDate);
+    const queryConditions = [];
+    const dateQuery = buildDateQuery(req.query.startDate, req.query.endDate);
+    if (Object.keys(dateQuery).length) queryConditions.push(dateQuery);
 
     const productName = String(req.query.productName || '').trim();
     if (productName) {
-        query.ProductName = {
-            $regex: new RegExp(`^${escapeRegExp(productName)}`, 'i'),
-        };
+        const namePattern = new RegExp(`^${escapeRegExp(productName)}`, 'i');
+        queryConditions.push({
+            $or: [
+                { ProductName: namePattern },
+                { CustomerName: namePattern },
+            ],
+        });
     }
+
+    const query = queryConditions.length > 1
+        ? { $and: queryConditions }
+        : queryConditions[0] || {};
 
     const [transactions, totalCount] = await Promise.all([
         Sales.find(query)
             .populate("User", "Username")
-            .sort({ createdAt: -1 })
+            .sort({ Date: -1, createdAt: -1 })
             .skip(skip)
             .limit(limit),
         Sales.countDocuments(query),
@@ -69,7 +100,10 @@ export const GetTopSales = asyncHandler(async (req, res) => {
 
     const topSales = await Sales.aggregate([
         {
-            $match: query,
+            $match: {
+                ...query,
+                TransactionType: { $ne: "loan_repayment" },
+            },
         },
         {
             $group: {

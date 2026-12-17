@@ -128,6 +128,8 @@ export const GetExpenses = asyncHandler(async (req, res) => {
   const query = {};
   const startDate = req.query.startDate ? normalizeDate(req.query.startDate) : null;
   const endDate = req.query.endDate ? normalizeDate(req.query.endDate) : null;
+  const includeDailySummary = req.query.includeDailySummary === "true";
+  const dailyExpenseMatch = {};
 
   if (req.query.startDate && !startDate) {
     return res.status(400).json({ success: false, message: "Enter a valid start date." });
@@ -140,8 +142,11 @@ export const GetExpenses = asyncHandler(async (req, res) => {
   }
   if (startDate || endDate) {
     query.Date = {};
+    dailyExpenseMatch.Date = {};
     if (startDate) query.Date.$gte = startDate;
     if (endDate) query.Date.$lte = endDate;
+    if (startDate) dailyExpenseMatch.Date.$gte = startDate;
+    if (endDate) dailyExpenseMatch.Date.$lte = endDate;
   }
 
   const category = String(req.query.category || "").trim();
@@ -176,6 +181,7 @@ export const GetExpenses = asyncHandler(async (req, res) => {
     monthlyExpenses,
     salesPerformance = {},
     inventory,
+    dailyExpenses = [],
   ] =
     await Promise.all([
       Expense.find(query)
@@ -227,6 +233,7 @@ export const GetExpenses = asyncHandler(async (req, res) => {
         { $sort: { _id: 1 } },
       ]),
       Sales.aggregate([
+        { $match: { TransactionType: { $ne: "loan_repayment" } } },
         {
           $set: {
             _netRevenue: {
@@ -274,6 +281,18 @@ export const GetExpenses = asyncHandler(async (req, res) => {
         },
       ]).then((result) => result[0] || {}),
       inventorySummary(req.id),
+      includeDailySummary
+        ? Expense.aggregate([
+          { $match: dailyExpenseMatch },
+          {
+            $group: {
+              _id: "$Date",
+              total: { $sum: "$Amount" },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ])
+        : Promise.resolve([]),
     ]);
 
   res.status(200).json({
@@ -299,6 +318,10 @@ export const GetExpenses = asyncHandler(async (req, res) => {
         count: Number(item.count) || 0,
       })),
     },
+    dailyExpenses: dailyExpenses.map((item) => ({
+      date: item._id,
+      total: Number(item.total) || 0,
+    })),
     salesPerformance: {
       totalRevenue: Number(salesPerformance.totalRevenue) || 0,
       costOfGoodsSold: Number(salesPerformance.costOfGoodsSold) || 0,

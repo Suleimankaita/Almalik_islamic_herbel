@@ -469,7 +469,7 @@ export default function POS() {
                         src={product.image}
                         alt={product.name}
                         loading="lazy"
-                        className={`h-full w-full object-contain transition-transform duration-300 ${canAddProduct ? 'group-hover:scale-105' : ''}`}
+                        className={`h-full w-full object-cover transition-transform duration-300 ${canAddProduct ? 'group-hover:scale-105' : ''}`}
                       />
                     </div>
                     <div className="flex flex-1 flex-col p-3 sm:p-4">
@@ -728,8 +728,8 @@ export default function POS() {
                 return (
                 <div key={item.id} className="bg-white p-3 rounded-xl border border-gray-100 shadow-sm flex gap-3 group relative overflow-hidden">
                   {/* Item Image */}
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 p-1">
-                    <img src={item.image} alt={item.name} className="w-full h-full object-contain mix-blend-multiply" />
+                  <div className="overflow-auto  flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-gray-100 bg-gray-50 p-1">
+                    <img src={item.image} alt={item.name} className="w-full h-full object-cover  rounded" />
                   </div>
                   
                   {/* Item Info & Controls */}

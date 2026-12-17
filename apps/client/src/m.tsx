@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { DateRange, Range, RangeKeyDict } from 'react-date-range';
 import { format, startOfDay, endOfDay, isSameDay, differenceInCalendarDays } from 'date-fns';
 import { Calendar as CalendarIcon, ChevronDown, X, RefreshCw } from 'lucide-react';
@@ -20,7 +20,13 @@ import ExpiringSoon from './components/ExpiringSoon';
 import QuoteBanner from './components/QuoteBanner';
 import { statCards as defaultStatCards, miniStats as defaultMiniStats } from './data';
 import { useGetAllProductsQuery, useGetExpensesQuery, useGetLoansQuery, useGetTopSalesQuery, useGetTransactionsQuery } from './Features/api/DataSlice';
-import { GetToken, GetUserDetails } from './Features/AppSlice';
+import {
+  GetIncludeExpensesInSalesOverview,
+  GetToken,
+  GetUserDetails,
+  SetIncludeExpensesInSalesOverview,
+} from './Features/AppSlice';
+import { saveIncludeExpensesInSalesOverview } from './utils/expenseOverview';
 
 interface Transaction {
   _id?: string;
@@ -29,6 +35,8 @@ interface Transaction {
   SalePrice?: number;
   ActualPrice?: number;
   Discount?: number;
+  TransactionType?: 'sale' | 'loan_repayment';
+  CustomerName?: string;
   Date?: string; // 'yyyy-MM-dd'
   Time?: string;
   createdAt?: string;
@@ -63,8 +71,10 @@ const formatNaira = (amount: number) =>
   `₦${amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function App() {
+  const dispatch = useDispatch();
   const token = useSelector(GetToken);
   const userDetails = useSelector(GetUserDetails);
+  const includeExpensesInSalesOverview = useSelector(GetIncludeExpensesInSalesOverview);
   const username = userDetails?.Username || 'User';
   const canViewExpenses = userDetails?.Role === 'Admin' || userDetails?.Role === 'Manager';
   const Pname = `Assalamu Alaikum, ${username}`;
@@ -72,7 +82,22 @@ export default function App() {
   const [name, setName] = useState('');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isAllSales, setIsAllSales] = useState(false);
+  const [preferenceSaveError, setPreferenceSaveError] = useState(false);
   const datePickerRef = useRef<HTMLDivElement>(null);
+  const [dateRange, setDateRange] = useState<Range[]>([
+    {
+      startDate: startOfDay(new Date()),
+      endDate: endOfDay(new Date()),
+      key: 'selection',
+    },
+  ]);
+  const selectedStartDate = dateRange[0].startDate ? format(dateRange[0].startDate, 'yyyy-MM-dd') : null;
+  const selectedEndDate = dateRange[0].endDate ? format(dateRange[0].endDate, 'yyyy-MM-dd') : null;
+  const dateParams =
+    isAllSales || !selectedStartDate || !selectedEndDate
+      ? {}
+      : { startDate: selectedStartDate, endDate: selectedEndDate };
+
   const { data: loansResponse } = useGetLoansQuery(undefined, {
     skip: !token,
     pollingInterval: 60000,
@@ -84,7 +109,7 @@ export default function App() {
     isError: isExpenseReportError,
     refetch: refetchExpenseReport,
   } = useGetExpensesQuery(
-    { page: 1, limit: 1 },
+    { page: 1, limit: 1, includeDailySummary: true, ...dateParams },
     {
       skip: !token || !canViewExpenses,
       pollingInterval: 60000,
@@ -105,28 +130,6 @@ export default function App() {
     .reduce((sum, loan) => sum + Number(loan.Amount || 0), 0);
   const currentDate = format(new Date(), 'yyyy-MM-dd');
   const dueLoanCount = outstandingLoans.filter((loan) => loan.DueDate && loan.DueDate <= currentDate).length;
-
-  // Date Range State
-  const [dateRange, setDateRange] = useState<Range[]>([
-    {
-      startDate: startOfDay(new Date()),
-      endDate: endOfDay(new Date()),
-      key: 'selection',
-    },
-  ]);
-
-  // Extract selected dates for API query
-  const selectedStartDate = dateRange[0].startDate ? format(dateRange[0].startDate, 'yyyy-MM-dd') : null;
-  const selectedEndDate = dateRange[0].endDate ? format(dateRange[0].endDate, 'yyyy-MM-dd') : null;
-
-  // Shared date filter params sent to the API. Empty object = no date
-  // constraint (all-time). This requires the corresponding endpoints in
-  // DataSlice.ts to accept `startDate` / `endDate` query args. If they
-  // don't yet, the client-side filter below still keeps the UI correct.
-  const dateParams =
-    isAllSales || !selectedStartDate || !selectedEndDate
-      ? {}
-      : { startDate: selectedStartDate, endDate: selectedEndDate };
 
   const {
     data: apiResponse,
@@ -228,8 +231,8 @@ export default function App() {
   const sortedTransactions = useMemo(
     () =>
       [...filteredTransactions].sort((a, b) => {
-        const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        const aTime = new Date(a.Date || a.createdAt || 0).getTime();
+        const bTime = new Date(b.Date || b.createdAt || 0).getTime();
         return bTime - aTime;
       }),
     [filteredTransactions]
@@ -257,7 +260,9 @@ export default function App() {
         }
 
         const revenue = Math.max(0, salePrice * quantity - discount);
-        const profit = revenue - actualPrice * quantity;
+        const profit = tx.TransactionType === 'loan_repayment'
+          ? 0
+          : revenue - actualPrice * quantity;
         const dateKey = tx?.Date || (tx?.createdAt ? tx.createdAt.slice(0, 10) : 'Unknown');
 
         acc.totalSales += revenue;
@@ -278,6 +283,25 @@ export default function App() {
     summary.points.sort((a, b) => a.date.localeCompare(b.date));
     return summary;
   }, [filteredTransactions]);
+
+  const salesOverviewPoints = useMemo(() => {
+    if (!includeExpensesInSalesOverview || !canViewExpenses) {
+      return salesSummary.points;
+    }
+
+    const salesByDate = new Map(salesSummary.points.map((point) => [point.date, point.sales]));
+    const expensesByDate = new Map(
+      (expenseReport?.dailyExpenses ?? []).map((expense) => [expense.date, expense.total])
+    );
+    const dates = new Set([...salesByDate.keys(), ...expensesByDate.keys()]);
+
+    return [...dates]
+      .sort((a, b) => a.localeCompare(b))
+      .map((date) => ({
+        date,
+        sales: (salesByDate.get(date) ?? 0) - (expensesByDate.get(date) ?? 0),
+      }));
+  }, [canViewExpenses, expenseReport?.dailyExpenses, includeExpensesInSalesOverview, salesSummary.points]);
 
   // ---------------------------------------------------------------------
   // Products expiring soon (drives the ExpiringSoon container)
@@ -365,6 +389,19 @@ export default function App() {
       },
     ]);
     setShowDatePicker(false);
+  };
+
+  const toggleExpenseAdjustment = () => {
+    const nextPreference = !includeExpensesInSalesOverview;
+    dispatch(SetIncludeExpensesInSalesOverview(nextPreference));
+
+    try {
+      saveIncludeExpensesInSalesOverview(nextPreference);
+      setPreferenceSaveError(false);
+    } catch (error) {
+      console.error('Unable to save the sales overview expense preference.', error);
+      setPreferenceSaveError(true);
+    }
   };
 
   const handleSelectAllSales = () => {
@@ -667,7 +704,16 @@ export default function App() {
 
           {/* Main Content Grid */}
           <div className="grid grid-cols gap-5 xl:grid-cols-[1.1fr_1.1fr_0.8fr] min-h-96 ">
-            <SalesOverview sales={salesSummary.points} isLoading={isLoading} isEmpty={hasNoResultsForRange} />
+            <SalesOverview
+              sales={salesOverviewPoints}
+              isLoading={isLoading || (includeExpensesInSalesOverview && canViewExpenses && isExpenseReportLoading)}
+              isEmpty={hasNoResultsForRange}
+              includeExpenses={includeExpensesInSalesOverview && canViewExpenses}
+              canAdjustExpenses={canViewExpenses}
+              onToggleExpenses={toggleExpenseAdjustment}
+              preferenceSaveError={preferenceSaveError}
+              expenseError={includeExpensesInSalesOverview && canViewExpenses && isExpenseReportError}
+            />
             <RecentTransactions transactions={sortedTransactions} isLoading={isLoading} />
             <StockStatus
               count={count}

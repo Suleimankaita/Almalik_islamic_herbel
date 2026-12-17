@@ -16,6 +16,8 @@ interface SaleRecord {
   ActualPrice?: number;
   Discount?: number;
   PaymentMethod?: 'cash' | 'card' | 'pos';
+  TransactionType?: 'sale' | 'loan_repayment';
+  CustomerName?: string;
   Date?: string;
   Time?: string;
   createdAt?: string;
@@ -28,14 +30,16 @@ const cashierName = (user: SaleRecord['User']) =>
   typeof user === 'object' && user ? user.Username || 'Unknown' : user || 'Unknown';
 
 const transactionDate = (sale: SaleRecord) => {
+  if (sale.Date) return sale.Date;
   if (sale.createdAt) return new Date(sale.createdAt).toISOString().split('T')[0];
-  return sale.Date || '—';
+  return '—';
 };
 
 const transactionTime = (sale: SaleRecord) =>
-  sale.createdAt ? new Date(sale.createdAt).toLocaleTimeString() : sale.Time;
+  sale.Time || (sale.createdAt ? new Date(sale.createdAt).toLocaleTimeString() : undefined);
 
-const paymentLabel = (method: SaleRecord['PaymentMethod']) => {
+const paymentLabel = (method: SaleRecord['PaymentMethod'], transactionType?: SaleRecord['TransactionType']) => {
+  if (transactionType === 'loan_repayment') return 'Loan repayment';
   if (method === 'card') return 'Card';
   if (method === 'pos') return 'POS';
   return 'Cash';
@@ -65,7 +69,9 @@ export default function SalesHistory(): React.JSX.Element {
     const printed = printSalesReceipt(
       [{
         id: sale._id,
-        name: sale.ProductName || 'Product',
+        name: sale.TransactionType === 'loan_repayment'
+          ? `Loan repayment — ${sale.CustomerName || 'Customer'}`
+          : sale.ProductName || 'Product',
         variant: sale.SKU || (sale.Barcode ? String(sale.Barcode) : ''),
         price: Number(sale.SalePrice) || 0,
         quantity: Number(sale.Quantity) || 0,
@@ -73,9 +79,9 @@ export default function SalesHistory(): React.JSX.Element {
       }],
       {
         receiptNo: `AM-${sale._id.slice(-8).toUpperCase()}`,
-        date: createdAt?.toISOString().split('T')[0] || sale.Date,
-        time: createdAt?.toLocaleTimeString() || sale.Time,
-        paymentMethod: paymentLabel(sale.PaymentMethod),
+        date: sale.Date || createdAt?.toISOString().split('T')[0],
+        time: sale.Time || createdAt?.toLocaleTimeString(),
+        paymentMethod: paymentLabel(sale.PaymentMethod, sale.TransactionType),
         cashier: cashierName(sale.User),
       },
     );
@@ -95,7 +101,7 @@ export default function SalesHistory(): React.JSX.Element {
               <p className="text-sm font-bold uppercase tracking-wide">Sales</p>
             </div>
             <h1 className="mt-1 text-2xl font-black text-slate-900">Sales History</h1>
-            <p className="mt-1 text-sm text-slate-500">Review completed product sales and print a receipt for any sale.</p>
+            <p className="mt-1 text-sm text-slate-500">Review product sales and completed customer loan repayments.</p>
           </div>
           <button
             type="button"
@@ -110,7 +116,7 @@ export default function SalesHistory(): React.JSX.Element {
 
         <div className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[minmax(220px,1fr)_180px_180px]">
           <label className="relative block">
-            <span className="sr-only">Search product sales</span>
+            <span className="sr-only">Search products or loan customers</span>
             <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
@@ -119,7 +125,7 @@ export default function SalesHistory(): React.JSX.Element {
                 setProductName(event.target.value);
                 setPage(1);
               }}
-              placeholder="Search product name"
+              placeholder="Search product or customer"
               className="w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
             />
           </label>
@@ -156,7 +162,7 @@ export default function SalesHistory(): React.JSX.Element {
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 sm:px-5">
             <p className="text-sm font-semibold text-slate-700">
-              {totalCount} product sale{totalCount === 1 ? '' : 's'}
+              {totalCount} transaction{totalCount === 1 ? '' : 's'}
             </p>
             {isFetching && !isLoading && <span className="text-xs text-slate-400">Updating…</span>}
           </div>
@@ -184,7 +190,7 @@ export default function SalesHistory(): React.JSX.Element {
                 <table className="w-full min-w-[850px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
-                      <th className="px-5 py-3 font-semibold">Product</th>
+                      <th className="px-5 py-3 font-semibold">Product / transaction</th>
                       <th className="px-5 py-3 font-semibold">Quantity</th>
                       <th className="px-5 py-3 font-semibold">Unit price</th>
                       <th className="px-5 py-3 font-semibold">Total</th>
@@ -202,8 +208,14 @@ export default function SalesHistory(): React.JSX.Element {
                       return (
                         <tr key={sale._id} className="hover:bg-slate-50">
                           <td className="px-5 py-4">
-                            <p className="font-semibold text-slate-800">{sale.ProductName || 'Product'}</p>
-                            <p className="mt-0.5 font-mono text-xs text-slate-400">{sale.SKU || sale.Barcode || `#${sale._id.slice(-8)}`}</p>
+                            <p className="font-semibold text-slate-800">
+                              {sale.TransactionType === 'loan_repayment' ? 'Loan repayment' : sale.ProductName || 'Product'}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {sale.TransactionType === 'loan_repayment'
+                                ? sale.CustomerName || 'Customer'
+                                : sale.SKU || sale.Barcode || `#${sale._id.slice(-8)}`}
+                            </p>
                           </td>
                           <td className="px-5 py-4 font-medium">{quantity}</td>
                           <td className="px-5 py-4">{formatCurrency(unitPrice)}</td>
@@ -215,13 +227,13 @@ export default function SalesHistory(): React.JSX.Element {
                             <span>{transactionDate(sale)}</span>
                             {transactionTime(sale) && <span className="block text-xs text-slate-400">{transactionTime(sale)}</span>}
                           </td>
-                          <td className="px-5 py-4">{paymentLabel(sale.PaymentMethod)}</td>
+                          <td className="px-5 py-4">{paymentLabel(sale.PaymentMethod, sale.TransactionType)}</td>
                           <td className="px-5 py-4">{cashierName(sale.User)}</td>
                           <td className="px-5 py-4 text-right">
                             <button
                               type="button"
                               onClick={() => printSale(sale)}
-                              aria-label={`Print receipt for ${sale.ProductName || 'product'}`}
+                              aria-label={`Print receipt for ${sale.TransactionType === 'loan_repayment' ? `loan repayment for ${sale.CustomerName || 'customer'}` : sale.ProductName || 'product'}`}
                               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800"
                             >
                               <Printer size={14} /> Print

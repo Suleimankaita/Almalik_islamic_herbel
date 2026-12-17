@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -29,6 +30,8 @@ import {
 } from 'recharts';
 import { Link, useLocation } from 'react-router-dom';
 import { useGetExpensesQuery, type ExpenseRecord } from '../Features/api/DataSlice';
+import { GetIncludeExpensesInSalesOverview, SetIncludeExpensesInSalesOverview } from '../Features/AppSlice';
+import { saveIncludeExpensesInSalesOverview } from '../utils/expenseOverview';
 import { formatCurrency } from '../utils/printSalesReceipt';
 
 const PAGE_SIZE = 15;
@@ -103,12 +106,15 @@ const StatCard = ({
 
 export default function ExpenseHistory(): React.JSX.Element {
   const location = useLocation();
+  const dispatch = useDispatch();
+  const includeExpensesInSalesOverview = useSelector(GetIncludeExpensesInSalesOverview);
   const expenseSaved = Boolean((location.state as { expenseSaved?: boolean } | null)?.expenseSaved);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [preferenceSaveError, setPreferenceSaveError] = useState(false);
   const { data, isLoading, isFetching, isError, refetch } = useGetExpensesQuery({
     page,
     limit: PAGE_SIZE,
@@ -148,6 +154,19 @@ export default function ExpenseHistory(): React.JSX.Element {
     if (field === 'startDate') setStartDate(value);
     else setEndDate(value);
     setPage(1);
+  };
+
+  const toggleExpenseAdjustment = () => {
+    const nextPreference = !includeExpensesInSalesOverview;
+    dispatch(SetIncludeExpensesInSalesOverview(nextPreference));
+
+    try {
+      saveIncludeExpensesInSalesOverview(nextPreference);
+      setPreferenceSaveError(false);
+    } catch (error) {
+      console.error('Unable to save the sales overview expense preference.', error);
+      setPreferenceSaveError(true);
+    }
   };
 
   return (
@@ -231,13 +250,40 @@ export default function ExpenseHistory(): React.JSX.Element {
               />
             </div>
 
-            <section aria-labelledby="profitability-heading" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <div>
-                <h2 id="profitability-heading" className="font-bold text-slate-900">Sales revenue &amp; expense impact</h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  All-time sales performance compared with recorded expenses. This report does not change sales totals or the dashboard’s original profit calculation.
-                </p>
+            <section aria-labelledby="profitability-heading" className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900 sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h2 id="profitability-heading" className="font-bold text-slate-900 dark:text-slate-100">Sales revenue &amp; expense impact</h2>
+                  <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    Choose whether recorded expenses are deducted in the Dashboard Sales Overview. Gross sales and product-profit cards remain unchanged.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Deduct expenses</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{includeExpensesInSalesOverview ? 'Included in Sales Overview' : 'Sales only'}</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-label="Deduct expenses from Sales Overview"
+                    aria-checked={includeExpensesInSalesOverview}
+                    onClick={toggleExpenseAdjustment}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 ${
+                      includeExpensesInSalesOverview ? 'bg-emerald-700' : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                      includeExpensesInSalesOverview ? 'translate-x-5' : 'translate-x-0.5'
+                    }`} />
+                  </button>
+                </div>
               </div>
+              {preferenceSaveError && (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+                  This choice is active for this session, but could not be saved on this device.
+                </p>
+              )}
               {expensesExceedProfit && (
                 <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
                   <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-700" />
